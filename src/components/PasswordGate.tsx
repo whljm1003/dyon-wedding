@@ -1,6 +1,12 @@
 import { signInWithEmailAndPassword } from 'firebase/auth'
+import { AlertCircle, Eye, EyeOff, Loader2, Lock } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { auth, LOGIN_EMAIL, missingEnv } from '../lib/firebase'
+import { AppName } from './common'
 
 const ERRORS: Record<string, string> = {
   'auth/invalid-credential': '비밀번호가 맞지 않아요.',
@@ -13,12 +19,14 @@ const ERRORS: Record<string, string> = {
 
 export function PasswordGate() {
   const [pw, setPw] = useState('')
+  const [show, setShow] = useState(false)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
 
   async function submit(e: FormEvent) {
     e.preventDefault()
-    if (!auth || !pw) return
+    if (!auth) return
+    if (!pw) { setMsg('비밀번호를 입력해 주세요.'); return }
     setBusy(true)
     setMsg('')
     try {
@@ -32,26 +40,35 @@ export function PasswordGate() {
   }
 
   return (
-    <div className="gate">
-      <div className="gate-card">
-        <div className="eyebrow">OUR DAY · PRIVATE PLANNER</div>
-        <h1>Wedding planner</h1>
-        <p>두 사람만 사용하는 2027 야외 웨딩·신혼집 준비 공간입니다.</p>
+    <div className="grid min-h-screen place-items-center bg-background p-4">
+      <Card className="w-full max-w-md gap-6 p-6 sm:p-8">
+        <div>
+          <div className="text-sm text-muted-foreground">2027년 9월 11일 토요일</div>
+          <AppName as="h1" stacked className="mt-2 text-[2rem]" />
+          <p className="mt-2 text-[15px] text-muted-foreground">두 사람만 쓰는 결혼·신혼집 준비 공간이에요.</p>
+        </div>
         {missingEnv.length ? (
-          <p className="error tiny">
-            Firebase 설정값이 없어요. <code>.env</code> 또는 GitHub Secrets에 다음 값을 넣어 주세요:<br />
-            {missingEnv.map((k) => <code key={k} style={{ marginRight: 4 }}>{k}</code>)}
+          <p className="rounded-lg bg-danger-soft p-3 text-sm text-destructive">
+            Firebase 설정값이 없어요. 환경변수 또는 GitHub Secrets에 다음 값을 넣어 주세요:<br />
+            {missingEnv.map((k) => <code key={k} className="mr-1 rounded bg-card px-1">{k}</code>)}
           </p>
         ) : (
-          <form onSubmit={submit}>
-            <label htmlFor="pw">비밀번호</label>
-            <input id="pw" type="password" autoComplete="current-password" autoFocus value={pw} onChange={(e) => setPw(e.target.value)} required />
-            <button type="submit" disabled={busy}>{busy ? '확인 중…' : '입장하기'}</button>
+          <form onSubmit={submit} className="grid gap-3" noValidate>
+            <Label htmlFor="pw" className="text-sm font-semibold">비밀번호</Label>
+            <div className="relative">
+              <Lock className="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-muted-foreground" />
+              <Input id="pw" type={show ? 'text' : 'password'} autoComplete="current-password" autoFocus value={pw}
+                aria-invalid={!!msg || undefined} onChange={(e) => { setPw(e.target.value); setMsg('') }} className="h-12 pr-12 pl-10 text-base" />
+              <Button type="button" variant="ghost" size="icon" className="absolute top-1/2 right-0.5 -translate-y-1/2" aria-label={show ? '비밀번호 숨기기' : '비밀번호 보기'} onClick={() => setShow(!show)}>
+                {show ? <EyeOff className="size-5" /> : <Eye className="size-5" />}
+              </Button>
+            </div>
+            {msg && <p role="alert" className="flex items-center gap-2 text-sm font-medium text-destructive"><AlertCircle className="size-4" />{msg}</p>}
+            <Button type="submit" size="lg" disabled={busy} className="mt-1 w-full">{busy ? <><Loader2 className="size-5 animate-spin" />확인 중…</> : '입장하기'}</Button>
           </form>
         )}
-        <p className="error" role="status">{msg}</p>
-        <p className="tiny">한 번 입장하면 이 브라우저에서는 '잠그기'를 누르기 전까지 유지됩니다.</p>
-      </div>
+        <p className="text-sm text-muted-foreground">한 번 입장하면 이 브라우저에서는 ‘잠그기’를 누르기 전까지 유지돼요.</p>
+      </Card>
     </div>
   )
 }
