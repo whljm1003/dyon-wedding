@@ -24,6 +24,10 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # 계산·마이그레이션 단위 테스트가 실패하면 빌드·배포하지 않는다
+      # (오너 표 재현 테스트는 개인 금액 파일이 필요해 CI에서는 건너뜀)
+      - name: Test
+        run: npm test
       - name: Build
         run: npm run build
         env:

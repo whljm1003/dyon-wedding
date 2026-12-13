@@ -1,12 +1,13 @@
 import { doc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { db } from './firebase'
+import { auth, db } from './firebase'
 import { createDefaults } from './defaults'
 import { migrate, toPlain } from './migrate'
 import type { PlannerData } from './types'
 
 const SAVE_DELAY = 700
-const fmtTime = () => new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })
+// '오후 1:56' (시 앞자리 0 없이)
+const fmtTime = () => new Date().toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' })
 
 /**
  * Firestore `planner/main` 문서 하나에 플래너 전체를 저장합니다.
@@ -17,6 +18,10 @@ export function usePlanner() {
   const [data, setData] = useState<PlannerData | null>(null)
   const [status, setStatus] = useState('불러오는 중…')
   const [error, setError] = useState<string | null>(null)
+  /** 권한 거부일 때 true: 화면에 '다시 입장하기'를 보여 준다 */
+  const [denied, setDenied] = useState(false)
+  // 구독을 다시 시작할 때 바꾸는 값(권한 거부 → 토큰 새로 고침 후 한 번 다시 시도)
+  const [attempt, setAttempt] = useState(0)
   const dataRef = useRef<PlannerData | null>(null)
   const timer = useRef<number | undefined>(undefined)
   const ref = db ? doc(db, 'planner', 'main') : null
@@ -37,8 +42,11 @@ export function usePlanner() {
 
   useEffect(() => {
     if (!ref) return
+    // includeMetadataChanges: 캐시에서 먼저 읽은 뒤 서버 응답이 같은 데이터면 메타데이터만 바뀐다.
+    // 이 이벤트를 받지 않으면 '오프라인' 표시가 다음 데이터 변경 때까지 남는다.
     return onSnapshot(
       ref,
+      { includeMetadataChanges: true },
       (snap) => {
         // 내가 방금 보낸 쓰기, 또는 아직 보내지 않은 수정이 있으면 덮어쓰지 않음
         if (snap.metadata.hasPendingWrites || timer.current !== undefined) return
@@ -57,11 +65,21 @@ export function usePlanner() {
       },
       (e) => {
         console.error(e)
-        setError(e.code === 'permission-denied' ? 'Firestore 보안 규칙에서 접근이 거부됐어요. 규칙의 이메일을 확인하세요.' : e.message)
+        if (e.code === 'permission-denied') {
+          // 로그인 토큰이 오래됐을 수 있다(에뮬레이터 재시작, 토큰 만료 등): 토큰을 새로 받아 한 번만 다시 구독
+          if (attempt === 0 && auth?.currentUser) {
+            auth.currentUser.getIdToken(true).catch(() => undefined).finally(() => setAttempt(1))
+            return
+          }
+          setDenied(true)
+          setError('접근이 거부됐어요. 로그인이 오래됐거나 다른 탭의 로그인 상태가 맞지 않을 수 있어요. 다시 입장해 주세요.')
+          return
+        }
+        setError(e.message)
       },
     )
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [attempt])
 
   // 탭을 닫기 전에 대기 중인 저장 즉시 실행
   useEffect(() => {
@@ -84,5 +102,5 @@ export function usePlanner() {
 
   const replace = useCallback((next: PlannerData) => update((d) => { Object.assign(d, next) }), [update])
 
-  return { data, status, error, update, replace }
+  return { data, status, error, denied, update, replace }
 }

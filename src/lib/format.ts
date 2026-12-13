@@ -1,7 +1,5 @@
 import type { Num } from './types'
 
-export const money = (n: Num | null | undefined) =>
-  n === '' || n == null ? '—' : '₩' + Number(n || 0).toLocaleString('ko-KR')
 
 export const sum = <T,>(list: T[], pick: (x: T) => Num | undefined) =>
   list.reduce((s, x) => s + Number(pick(x) || 0), 0)

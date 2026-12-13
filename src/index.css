@@ -1,0 +1,124 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  /* 색: 아이보리 바탕 2단(바탕·면) + 짙은 녹색 포인트 1개. 상태색은 채도를 낮춘 한 팔레트 */
+  --radius: 0.75rem;
+  --background: #f5f3ee;
+  --foreground: #1c1e1a;
+  --card: #fffefb;
+  --card-foreground: #1c1e1a;
+  --popover: #fffefb;
+  --popover-foreground: #1c1e1a;
+  --primary: #3b5641;
+  --primary-foreground: #ffffff;
+  --secondary: #eeece5;
+  --secondary-foreground: #2a3229;
+  --muted: #efede6;
+  --muted-foreground: #555850;
+  --accent: #e8ece4;
+  --accent-foreground: #263325;
+  --destructive: #a63a2d;
+  --destructive-foreground: #ffffff;
+  --warning: #8a5512;
+  --warning-soft: #f7efdf;
+  --success: #3a6845;
+  --success-soft: #e7efe5;
+  --danger-soft: #f7e7e3;
+  --info: #3e5e7d;
+  --info-soft: #e7edf3;
+  --border: #e3dfd5;
+  --input: #d3cec2;
+  --ring: #3b5641;
+  --sidebar: #efede6;
+  /* 하단 탭 바 높이 (모바일) */
+  --tabbar-h: 4rem;
+}
+
+@theme inline {
+  /* 모서리 2단계: 입력·버튼·안쪽 상자 10px, 카드·시트 같은 큰 면 14px (배지·칩은 둥근 알약) */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+  --radius-2xl: 14px;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-danger-soft: var(--danger-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --font-sans: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", "Segoe UI", sans-serif;
+  --font-serif: Georgia, "Times New Roman", serif;
+}
+
+@layer base {
+  * { @apply border-border outline-ring/50; }
+  html { font-size: 16px; -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    line-height: 1.55;
+    letter-spacing: -0.005em;
+    /* 한국어는 어절(띄어쓰기) 단위로 줄바꿈, 칸보다 긴 토큰(URL·긴 숫자)만 어쩔 수 없을 때 끊는다 */
+    word-break: keep-all;
+    overflow-wrap: break-word;
+    /* 마지막 줄에 한두 글자만 남지 않게 */
+    text-wrap: pretty;
+  }
+  h1, h2, h3, h4, dt, label { text-wrap: balance; }
+  button, [role="button"], a { touch-action: manipulation; }
+  button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
+  /* 기본 포커스 링을 테마 색으로 */
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  /* 고정 머리·하단 탭 바에 가리지 않게 */
+  [id] { scroll-margin-top: 7.5rem; }
+}
+
+@layer utilities {
+  .scrollbar-none { scrollbar-width: none; }
+  .scrollbar-none::-webkit-scrollbar { display: none; }
+  /* 숫자: 자리 맞춤 + 한 덩어리(금액·날짜는 줄을 나누지 않는다) */
+  .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  /* 자리 맞춤만 (메모처럼 길어질 수 있는 글) */
+  .tnum { font-variant-numeric: tabular-nums; }
+  /* 줄이 나뉘면 안 되는 짧은 묶음 (라벨+숫자) */
+  .keep { white-space: nowrap; }
+  .pb-tabbar { padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 1.5rem); }
+}
+
+/* 움직임: 시트·접기 정도만 짧게. 줄이기 설정을 켠 사람에게는 끈다 */
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+
+/* 결혼식 날 강조 (달력) */
+.wedding-day button, button.wedding-day { box-shadow: inset 0 0 0 2px #fb7185; font-weight: 700; }
+.wedding-day button::after { content: "♥"; position: absolute; top: 1px; right: 3px; font-size: 9px; color: #e11d48; }
+
+/* PC 토스트: 사이드바(248px)를 뺀 본문 가운데 아래 — 사이드바 저장 상태·본문 왼쪽 체크박스 열을 가리지 않게 */
+@media (min-width: 1024px) {
+  [data-sonner-toaster][data-x-position='center'] { left: calc(50% + 124px) !important; }
+}
