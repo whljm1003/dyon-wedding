@@ -1,4 +1,5 @@
-import { AlertTriangle, CheckCircle2, Pencil } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Pencil, Plus } from 'lucide-react'
+import { toast as sonner } from 'sonner'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -12,17 +13,22 @@ import { Pill } from '../components/status'
 import { formatKoDate } from '../lib/dates'
 import { itemAmounts } from '../lib/finance/budget'
 import { uid } from '../lib/format'
-import { HOME_ITEM, homeItem, homePlan, LOAN_STEPS, loanStep, syncHomeItem } from '../lib/home'
-import { fmtWon, isBlank } from '../lib/money'
-import type { HomeCheck, HomeFund } from '../lib/types'
+import { addCheckGroup, addHomeCost, HOME_COST_PAYMENT, HOME_ITEM, homeCheckGroups, homeItem, homePlan, LOAN_STEPS, loanStep, removeCheckGroup, removeHomeCost, renameCheckGroup, syncHomeItem, updateHomeCost } from '../lib/home'
+import { fmtWon, isBlank, won } from '../lib/money'
+import { checkText } from '../lib/validate'
+import type { BudgetItem, HomeCheck, HomeFund, Payer, WonOrBlank } from '../lib/types'
 import type { ViewProps } from './types'
 
 /** 신혼집 관련 소비성 지출이 있는 예산 항목 */
 const RELATED_ITEMS = ['i-broker', 'i-moving', 'i-move-etc', 'i-reserve-loan']
-const STAGES: [HomeCheck['stage'], string][] = [['contract', '계약서 쓸 때'], ['balance', '잔금 치를 때'], ['loan', '전세대출']]
+interface CostForm { id: string; name: string; amount: WonOrBlank; payer: Payer; date: string }
+const costDraft = (i: BudgetItem) => {
+  const p = i.payments.find((x) => x.id === HOME_COST_PAYMENT)
+  return { name: i.name, amount: i.target, payer: p?.paidBy ?? 'both', date: p?.dueDate ?? '' } as Omit<CostForm, 'id'>
+}
 const HOLDER: Record<string, string> = { groom: '신랑', bride: '신부', both: '두 사람이 같이' }
 
-/** 신혼집: 보증금(자기부담 + 대출) · 주소·입주·계약금·잔금 · 신혼집에 드는 돈 · 체크리스트 3개 */
+/** 신혼집: 보증금(자기부담 + 대출) · 주소·입주·계약금·잔금 · 신혼집에 드는 돈(직접 추가) · 체크리스트 묶음(직접 추가) */
 export function Home({ data, update, toast }: ViewProps & { goView?: (v: 'wedding') => void }) {
   const [edit, setEdit] = useState(false)
   const [openItem, setOpenItem] = useState<string | null>(null)
@@ -34,6 +40,30 @@ export function Home({ data, update, toast }: ViewProps & { goView?: (v: 'weddin
   const loanOk = ['승인', '실행', '실행 완료'].includes(loanStatus)
 
   const setCheck = (fn: (list: HomeCheck[]) => void) => update((d) => fn(d.homeChecks))
+  const groups = homeCheckGroups(data)
+  const [cost, setCost] = useState<CostForm | null>(null)
+  const [groupEdit, setGroupEdit] = useState<{ id: string; name: string; builtin: boolean } | null>(null)
+  const saveCost = (c: CostForm) => {
+    const x = { name: checkText(c.name, { max: 60 }).value, amount: won(c.amount), payer: c.payer, date: c.date || undefined }
+    if (c.id) { update((d) => updateHomeCost(d, c.id, x)); toast('저장했어요') }
+    else { update((d) => { addHomeCost(d, x, uid('i')) }); toast(`‘${x.name}’ ${fmtWon(x.amount)}을 신혼집에 드는 돈(예산)에 넣었어요`) }
+  }
+  const deleteCost = (id: string) => {
+    let removed: ReturnType<typeof removeHomeCost> = null
+    update((d) => { removed = removeHomeCost(d, id) })
+    const r = removed as ReturnType<typeof removeHomeCost>
+    if (!r) return
+    sonner.success(`‘${r.item.name}’을 지웠어요`, { action: { label: '되돌리기', onClick: () => update((d) => { d.budget.items.splice(r.index, 0, r.item) }) }, duration: 6000 })
+  }
+  const deleteGroup = (id: string) => {
+    let removed: ReturnType<typeof removeCheckGroup> = null
+    update((d) => { removed = removeCheckGroup(d, id) })
+    const r = removed as ReturnType<typeof removeCheckGroup>
+    if (!r) return
+    sonner.success(`‘${r.group.name}’ 묶음을 지웠어요`, { action: { label: '되돌리기', onClick: () => update((d) => {
+      const gs = homeCheckGroups(d).map((g) => ({ ...g })); gs.splice(r.index, 0, r.group); d.homeCheckGroups = gs; d.homeChecks.push(...r.checks)
+    }) }, duration: 6000 })
+  }
 
   return (
     <>
@@ -97,34 +127,48 @@ export function Home({ data, update, toast }: ViewProps & { goView?: (v: 'weddin
         )}
       </Card>
 
-      {/* 3. 신혼집에 드는 돈 (예산에 포함) */}
+      {/* 3. 신혼집에 드는 돈 (예산에 포함) — 직접 추가·고치기·지우기 */}
       <Card className="gap-1 p-4 sm:p-5">
         <h3 className="text-lg font-bold">신혼집에 드는 돈 <span className="text-sm font-normal text-muted-foreground">(예산에 포함)</span></h3>
         <div className="divide-y">
           {related.map((i) => {
             const a = itemAmounts(i)
-            return <ListRow key={i.id} onOpen={() => setOpenItem(i.id)} title={i.name} meta={<span>{a.paid ? `쓴 돈 ${fmtWon(a.paid)}` : '아직 안 냈어요'}</span>} right={<b className="text-base">{a.base ? fmtWon(a.base) : '—'}</b>} />
+            const due = i.payments.find((x) => !x.paid && x.dueDate)?.dueDate
+            return <ListRow key={i.id} onOpen={() => (i.homeCost ? setCost({ id: i.id, ...costDraft(i) }) : setOpenItem(i.id))} title={i.name}
+              meta={<span>{a.paid ? `쓴 돈 ${fmtWon(a.paid)}` : due ? `${formatKoDate(due, { year: false })}에 낼 예정` : '아직 안 냈어요'}</span>}
+              right={<b className="text-base">{a.base ? fmtWon(a.base) : '—'}</b>} />
           })}
         </div>
+        <button type="button" onClick={() => setCost({ id: '', name: '', amount: '', payer: 'both', date: '' })}
+          className="flex min-h-11 w-full items-center gap-2 px-2 text-left text-[15px] font-semibold text-primary hover:bg-muted/50">
+          <Plus className="size-4" aria-hidden />항목 추가
+        </button>
       </Card>
 
-      {/* 4. 체크리스트 3개 */}
-      {STAGES.map(([stage, title]) => {
-        const list = data.homeChecks.filter((x) => x.stage === stage)
+      {/* 4. 체크리스트 묶음 (기본 3개 + 직접 만든 묶음) */}
+      {groups.map((g) => {
+        const list = data.homeChecks.filter((x) => x.stage === g.id)
         return (
-          <Card key={stage} className="gap-1 p-4 sm:p-5">
-            <div className="flex items-baseline justify-between gap-2">
-              <h3 className="text-lg font-bold">{title}</h3>
-              <span className="num text-sm text-muted-foreground">{list.filter((x) => x.done).length} / {list.length}</span>
+          <Card key={g.id} className="gap-1 p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="min-w-0 text-lg font-bold">{g.name}</h3>
+              <span className="flex shrink-0 items-center gap-1">
+                <span className="num text-sm text-muted-foreground">{list.filter((x) => x.done).length} / {list.length}</span>
+                <Button variant="ghost" size="sm" className="px-2 text-primary" aria-label={`${g.name} 묶음 ${g.builtin ? '이름 고치기' : '고치기'}`} onClick={() => setGroupEdit({ id: g.id, name: g.name, builtin: !!g.builtin })}>{g.builtin ? '이름 고치기' : '고치기'}</Button>
+              </span>
             </div>
-            <Checklist items={list} addLabel={`${title} 확인할 것 추가`}
+            <Checklist items={list} addLabel={`${g.name} 확인할 것 추가`}
               onToggle={(id, done) => setCheck((l) => { const x = l.find((k) => k.id === id); if (x) x.done = done })}
               onSave={(r) => setCheck((l) => { const x = l.find((k) => k.id === r.id); if (x) x.name = r.name })}
               onDelete={(id) => update((d) => { d.homeChecks = d.homeChecks.filter((k) => k.id !== id) })}
-              onAdd={(name) => setCheck((l) => { l.push({ id: uid('hc'), stage, name, done: false }) })} />
+              onAdd={(name) => setCheck((l) => { l.push({ id: uid('hc'), stage: g.id, name, done: false }) })} />
           </Card>
         )
       })}
+      <button type="button" onClick={() => setGroupEdit({ id: '', name: '', builtin: false })}
+        className="flex min-h-12 items-center justify-center gap-2 rounded-xl border border-dashed text-[15px] font-semibold text-primary hover:bg-muted/50">
+        <Plus className="size-4" aria-hidden />체크리스트 묶음 추가
+      </button>
       <p className="text-[13px] text-muted-foreground">기본 항목은 일반적인 안내 예시예요. 우리 상황에 맞게 고치거나 지워도 돼요.</p>
 
       <EntitySheet<HomeFund> open={edit} onOpenChange={setEdit} value={h} startInEdit title="신혼집 정보" view={null}
@@ -162,6 +206,33 @@ export function Home({ data, update, toast }: ViewProps & { goView?: (v: 'weddin
           toast(before !== after ? `저장했어요 · 예산의 신혼집 자기부담 ${fmtWon(before)} → ${fmtWon(after)}` : '저장했어요')
         }} />
       {openItem && <ItemSheetById data={data} update={update} toast={toast} id={openItem} onClose={() => setOpenItem(null)} />}
+      {cost && (
+        <EntitySheet<CostForm> asDialog open onOpenChange={(o) => !o && setCost(null)} value={cost} startInEdit view={null}
+          title={cost.id ? '신혼집에 드는 돈 고치기' : '신혼집에 드는 돈 추가'} description="예산의 신혼집 대분류 항목으로 들어가요. 결제일을 넣으면 그 달 쓸 돈에 나와요."
+          validate={(d) => [checkText(d.name, { required: true, max: 60, label: '이름' }).error, won(d.amount) <= 0 ? '예상 금액을 넣어 주세요' : undefined].filter((e): e is string => !!e)}
+          edit={(d, set, valid) => <>
+            <TextInput label="이름" required max={60} placeholder="예: 입주 청소" value={d.name} onChange={(v) => set((x) => ({ ...x, name: v }))} />
+            <MoneyInput label="예상 금액" value={d.amount} onChange={(v) => set((x) => ({ ...x, amount: v }))} onValidity={valid('a')} />
+            <DateInput label="결제일 (선택)" value={d.date} onChange={(v) => set((x) => ({ ...x, date: v }))} />
+            <PayerPicker label="낼 사람 (선택)" value={d.payer} onChange={(v) => set((x) => ({ ...x, payer: v }))} />
+          </>}
+          onSave={saveCost}
+          onDelete={cost.id ? () => deleteCost(cost.id) : undefined} deleteConfirm={`‘${cost.name}’ 항목을 지워요. 예산에서도 빠져요.`} />
+      )}
+      {groupEdit && (
+        <EntitySheet<{ name: string }> asDialog open onOpenChange={(o) => !o && setGroupEdit(null)} value={{ name: groupEdit.name }} startInEdit view={null}
+          title={groupEdit.id ? '체크리스트 묶음 이름' : '체크리스트 묶음 추가'} description={groupEdit.builtin ? '기본 묶음은 이름만 고칠 수 있어요.' : groupEdit.id ? undefined : '빈 체크리스트가 생겨요. 항목은 그 아래에서 추가해요.'}
+          validate={(d) => [checkText(d.name, { required: true, max: 30, label: '묶음 이름' }).error].filter((e): e is string => !!e)}
+          edit={(d, set) => <TextInput label="묶음 이름" required max={30} placeholder="예: 이사 날" value={d.name} onChange={(v) => set(() => ({ name: v }))} />}
+          onSave={(d) => {
+            const name = checkText(d.name, { max: 30 }).value
+            if (groupEdit.id) update((x) => renameCheckGroup(x, groupEdit.id, name))
+            else update((x) => addCheckGroup(x, name, uid('hg')))
+            toast(groupEdit.id ? '저장했어요' : `‘${name}’ 묶음을 만들었어요`)
+          }}
+          onDelete={groupEdit.id && !groupEdit.builtin ? () => deleteGroup(groupEdit.id) : undefined}
+          deleteConfirm={`‘${groupEdit.name}’ 묶음과 그 안의 항목을 지워요.`} />
+      )}
     </>
   )
 }

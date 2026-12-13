@@ -95,6 +95,8 @@ export interface BudgetItem {
   needsCheck?: boolean
   /** 새 필드(2026-12-11): 다른 화면이 관리하는 항목 — 'homeOwnShare' = 신혼집 전세 자기부담금 */
   linked?: 'homeOwnShare' | 'guestExtra'
+  /** 새 필드(2026-12-13): 신혼집 화면에서 직접 추가한 '신혼집에 드는 돈' 항목 */
+  homeCost?: boolean
 }
 
 export interface MigrationRecord { source: 'wedding' | 'home'; legacyId: string; legacyName: string; itemId: string | null; carried: string[] }
@@ -159,7 +161,10 @@ export interface HomeFund {
 }
 
 /** 신혼집 체크리스트 한 줄 (계약서 쓸 때 / 잔금 치를 때) */
-export interface HomeCheck { id: string; stage: 'contract' | 'balance' | 'loan'; name: string; done: boolean }
+/** 신혼집 체크리스트 한 줄. stage = 묶음 id (기본 'contract' | 'balance' | 'loan', 직접 만든 묶음은 그 id) */
+export interface HomeCheck { id: string; stage: string; name: string; done: boolean }
+/** 신혼집 체크리스트 묶음 (새 필드 2026-12-13): 기본 3개는 이름만 고침, 직접 만든 묶음은 고치기·지우기 */
+export interface HomeCheckGroup { id: string; name: string; builtin?: boolean }
 
 /** 신혼여행 여행지 후보 */
 export interface TripCandidate { id: string; name: string; notes: string; cost: WonOrBlank; pros: string }
@@ -188,6 +193,8 @@ export interface PlannerData {
   trip: TripPlan
   /** 새 필드(2026-12-11): 신혼집 체크리스트 (없으면 기본 항목으로 만든다) */
   homeChecks: HomeCheck[]
+  /** 새 필드(2026-12-13): 신혼집 체크리스트 묶음 이름·순서 (없으면 기본 3개) */
+  homeCheckGroups?: HomeCheckGroup[]
 }
 
 export type ViewKey = 'overview' | 'monthly' | 'wedding' | 'funds' | 'honeymoon' | 'home' | 'vendors'

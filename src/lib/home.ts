@@ -1,6 +1,6 @@
 import { blankPayment } from './budgetMigrate'
 import { isBlank, won } from './money'
-import type { BudgetItem, HomeFund, Payer, PlannerData } from './types'
+import type { BudgetItem, HomeCheck, HomeCheckGroup, HomeFund, Payer, PlannerData } from './types'
 
 /**
  * 신혼집 전세 자기부담금을 예산에 결제 일정으로 넣는다(오너 결정 2026-12-11).
@@ -67,4 +67,75 @@ export function syncHomeItem(d: PlannerData) {
   }
   // 집 결제 외에 사용자가 직접 넣은 결제는 지우지 않는다
   item.payments = [...pays, ...item.payments.filter((x) => x.id !== PAY_CONTRACT && x.id !== PAY_BALANCE)]
+}
+
+// ── 신혼집에 드는 돈: 신혼집 화면에서 직접 추가하는 예산 항목 (예산의 신혼집 대분류 세부 항목) ──
+/** 신혼집에 드는 돈이 들어가는 예산 대분류 */
+export const HOME_COST_CATEGORY = 'c-move'
+export const HOME_COST_PAYMENT = 'pay-home-cost'
+
+export interface HomeCostDraft { name: string; amount: number; payer?: Payer; date?: string }
+
+/** 항목 하나 추가: 목표 금액 = 예상 금액, 결제일이 있으면 아직 안 낸 결제 일정 하나(대시보드·체크리스트 쓸 돈에 나옴) */
+export function addHomeCost(d: PlannerData, x: HomeCostDraft, id: string): BudgetItem {
+  const item: BudgetItem = {
+    id, categoryId: HOME_COST_CATEGORY, name: x.name, order: Math.max(0, ...d.budget.items.map((i) => i.order)) + 1,
+    target: x.amount, estimate: '', contract: '', confirmed: false, undecided: false, coveredByVenue: false, vendorId: '',
+    payments: [], status: '미확인', notes: '', homeCost: true,
+  }
+  setHomeCostPayment(item, x)
+  d.budget.items.push(item)
+  return item
+}
+
+/** 이름·금액·낸 사람·결제일 고치기 (이미 낸 결제는 완료 여부를 그대로 둔다) */
+export function updateHomeCost(d: PlannerData, id: string, x: HomeCostDraft) {
+  const item = d.budget.items.find((i) => i.id === id)
+  if (!item) return
+  item.name = x.name
+  item.target = x.amount
+  setHomeCostPayment(item, x)
+}
+
+function setHomeCostPayment(item: BudgetItem, x: HomeCostDraft) {
+  const old = item.payments.find((p) => p.id === HOME_COST_PAYMENT)
+  const rest = item.payments.filter((p) => p.id !== HOME_COST_PAYMENT)
+  if (!x.date && !old?.paid) { item.payments = rest; return }
+  item.payments = [blankPayment({ ...old, id: HOME_COST_PAYMENT, kind: old?.kind ?? '기타', amount: x.amount, dueDate: x.date ?? old?.dueDate ?? '', paidBy: x.payer ?? old?.paidBy }), ...rest]
+}
+
+/** 지우기: 되돌리기용으로 지운 항목과 자리를 돌려준다 */
+export function removeHomeCost(d: PlannerData, id: string): { item: BudgetItem; index: number } | null {
+  const index = d.budget.items.findIndex((i) => i.id === id)
+  if (index < 0) return null
+  const [item] = d.budget.items.splice(index, 1)
+  return { item, index }
+}
+
+// ── 신혼집 체크리스트 묶음 ──
+export const DEFAULT_CHECK_GROUPS: HomeCheckGroup[] = [
+  { id: 'contract', name: '계약서 쓸 때', builtin: true },
+  { id: 'balance', name: '잔금 치를 때', builtin: true },
+  { id: 'loan', name: '전세대출', builtin: true },
+]
+/** 묶음 목록(새 필드가 없으면 기본 3개) */
+export const homeCheckGroups = (d: Pick<PlannerData, 'homeCheckGroups'>): HomeCheckGroup[] => d.homeCheckGroups?.length ? d.homeCheckGroups : DEFAULT_CHECK_GROUPS
+
+/** 묶음 추가: 빈 체크리스트 */
+export function addCheckGroup(d: PlannerData, name: string, id: string) {
+  d.homeCheckGroups = [...homeCheckGroups(d).map((g) => ({ ...g })), { id, name }]
+}
+/** 묶음 이름 고치기 (기본 묶음도 이름은 고칠 수 있음) */
+export function renameCheckGroup(d: PlannerData, id: string, name: string) {
+  d.homeCheckGroups = homeCheckGroups(d).map((g) => (g.id === id ? { ...g, name } : { ...g }))
+}
+/** 직접 만든 묶음만 지우기(그 묶음의 항목도 함께). 되돌리기용으로 지운 것을 돌려준다 */
+export function removeCheckGroup(d: PlannerData, id: string): { group: HomeCheckGroup; index: number; checks: HomeCheck[] } | null {
+  const groups = homeCheckGroups(d)
+  const index = groups.findIndex((g) => g.id === id)
+  if (index < 0 || groups[index].builtin) return null
+  const checks = d.homeChecks.filter((c) => c.stage === id)
+  d.homeCheckGroups = groups.filter((g) => g.id !== id).map((g) => ({ ...g }))
+  d.homeChecks = d.homeChecks.filter((c) => c.stage !== id)
+  return { group: groups[index], index, checks }
 }
