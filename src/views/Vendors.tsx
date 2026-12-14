@@ -10,6 +10,9 @@ import { VENDOR_CATEGORIES, VENDOR_STATUSES } from '../lib/defaults'
 import { uid } from '../lib/format'
 import { fmtWon, isBlank } from '../lib/money'
 import { checkText } from '../lib/validate'
+import { editVendorChecks, newVendorChecklist, vendorCheckProgress, vendorChecks } from '../lib/vendorChecks'
+import { Checklist } from '../components/Checklist'
+import { cn } from '@/lib/utils'
 import type { BudgetItem, Num, Vendor } from '../lib/types'
 import { Card } from '@/components/ui/card'
 import { AddRow, OpenRow, SectionHead } from '../components/AreaSections'
@@ -33,8 +36,15 @@ export function Vendors({ data, update, toast, openItem }: ViewProps & { openIte
           {data.vendors.map((x) => {
             const items = linked(x.id)
             const amount = !isBlank(x.quote) ? Number(x.quote) : items.reduce((t, i) => t + itemAmounts(i).base, 0)
-            return <OpenRow key={x.id} title={<>{x.category} <span className="font-normal text-muted-foreground">· {x.name || '이름 없음'}</span></>}
-              value={amount ? fmtWon(amount) : undefined} sub={vendorState(x, items)} onClick={() => setOpen(x)} />
+            const c = vendorCheckProgress(x, data)
+            return <OpenRow key={x.id} data-vendor={x.id} title={<>{x.category} <span className="font-normal text-muted-foreground">· {x.name || '이름 없음'}</span></>}
+              value={amount ? fmtWon(amount) : undefined}
+              sub={<span className="inline-flex items-center gap-1.5">{vendorState(x, items)}{c.total > 0 && (
+                <span data-badge="vendor-check" className={cn('num inline-flex h-5 items-center rounded px-1.5 text-[12px] leading-none font-semibold', c.done === c.total ? 'bg-success-soft text-success' : 'bg-muted text-muted-foreground')}>
+                  {c.done === c.total ? '확인 완료' : `확인 ${c.done}/${c.total}`}
+                </span>
+              )}</span>}
+              onClick={() => setOpen(x)} />
           })}
           {data.vendors.length === 0 && <p className="py-3 text-[15px] text-muted-foreground">아직 없어요</p>}
         </div>
@@ -59,9 +69,18 @@ export function Vendors({ data, update, toast, openItem }: ViewProps & { openIte
             ] as [string, React.ReactNode, boolean?][]).filter(([, , empty]) => !(empty && linked(cur.id).length > 0)).map(([k, v]) => [k, v] as [string, React.ReactNode])} />
             {isUrl(cur.contact) && <Button asChild variant="outline" className="justify-self-start"><a href={cur.contact} target="_blank" rel="noreferrer"><ExternalLink className="size-4" />링크 열기</a></Button>}
             {linked(cur.id).length > 0 && <p className="-mt-3 text-sm text-muted-foreground">결제 일정은 아래 연결된 지출 항목에서 관리해요.</p>}
+            {/* 이 업체의 계약 전 확인(오너 2026-12-14): 체크 · 추가 · 수정 · 삭제. 처음 바꿀 때 틀을 이 업체에 저장 */}
+            <div data-vendor-checks="">
+              <h4 className="mb-1 flex items-baseline gap-2 text-base font-bold">계약 전 확인 <span className="num text-sm font-normal text-muted-foreground">{vendorCheckProgress(cur, data).done}/{vendorCheckProgress(cur, data).total}</span></h4>
+              <Checklist items={vendorChecks(cur, data).map((x) => ({ id: x.id, name: x.text, done: x.done }))} addLabel="항목 추가"
+                onToggle={(id, v) => update((d) => editVendorChecks(d, cur.id, (l) => { const x = l.find((k) => k.id === id); if (x) x.done = v }))}
+                onSave={(r) => update((d) => editVendorChecks(d, cur.id, (l) => { const x = l.find((k) => k.id === r.id); if (x) x.text = r.name }))}
+                onDelete={(id) => update((d) => editVendorChecks(d, cur.id, (l) => { const i = l.findIndex((k) => k.id === id); if (i >= 0) l.splice(i, 1) }))}
+                onAdd={(name) => update((d) => editVendorChecks(d, cur.id, (l) => { l.push({ id: uid('vc'), text: name, done: false }) }))} />
+            </div>
             <div>
               <h4 className="mb-1 text-base font-bold">연결된 지출 항목</h4>
-              {linked(cur.id).length === 0 ? <p className="text-sm text-muted-foreground">연결된 항목이 없어요. 지출 항목 편집의 ‘업체 연결’에서 이 업체를 고르면 여기에 보여요.</p> : (
+              {linked(cur.id).length === 0 ? <p className="text-sm text-muted-foreground">연결된 항목이 없어요. 비용 항목 수정의 ‘업체 연결’에서 이 업체를 고르면 여기에 보여요.</p> : (
                 <div className="divide-y border-y">
                   {linked(cur.id).map((i) => {
                     const a = itemAmounts(i)
@@ -95,8 +114,9 @@ export function Vendors({ data, update, toast, openItem }: ViewProps & { openIte
           )}
           onSave={(d) => {
             const clean = { ...d, name: checkText(d.name, { max: 40 }).value }
-            if (!d.id) { update((x) => { x.vendors.push({ ...clean, id: uid('d') }) }); toast('업체를 추가했어요') }
-            else { update((x) => { const i = x.vendors.findIndex((v) => v.id === d.id); if (i >= 0) x.vendors[i] = clean }); toast('저장했어요') }
+            if (!d.id) { update((x) => { x.vendors.push({ ...clean, id: uid('d'), checklist: newVendorChecklist(x) }) }); toast('업체를 추가했어요') }
+            // 체크리스트는 시트에서 바로 저장되므로 편집 초안의 것으로 덮지 않는다
+            else { update((x) => { const i = x.vendors.findIndex((v) => v.id === d.id); if (i >= 0) x.vendors[i] = { ...clean, checklist: x.vendors[i].checklist } }); toast('저장했어요') }
           }}
           onDelete={open.id ? () => { update((x) => { x.vendors = x.vendors.filter((v) => v.id !== open.id) }); toast('삭제했어요') } : undefined}
           deleteConfirm={`‘${open.name}’ 업체를 삭제해요. 예산 항목의 연결은 끊어진 채로 남아요.`}

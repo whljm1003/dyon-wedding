@@ -92,12 +92,12 @@ export function ItemSheet({ item, isNew, categories, vendors, update, onSave, on
           </Callout>
         )}
         <div className="grid grid-cols-3 gap-2 text-center">
-          <div className="rounded-md bg-muted/60 p-3"><div className="text-sm text-balance text-muted-foreground">비용</div><b className="num text-lg">{fmtWon(a.effective)}</b></div>
+          <div className="rounded-md bg-muted/60 p-3"><div className="text-sm text-balance text-muted-foreground">예상 비용</div><b className="num text-lg">{fmtWon(a.effective)}</b></div>
           <div className="rounded-md bg-success-soft p-3"><div className="text-sm text-balance text-muted-foreground">낸 돈</div><b className="num text-lg text-success">{fmtWon(a.paid)}</b></div>
-          <div className="rounded-md bg-muted/60 p-3"><div className="text-sm text-balance text-muted-foreground">낼 돈</div><b className="num text-lg">{fmtWon(a.remaining)}</b></div>
+          <div className="rounded-md bg-muted/60 p-3"><div className="text-sm text-balance text-muted-foreground">남은 결제</div><b className="num text-lg">{fmtWon(a.remaining)}</b></div>
         </div>
         <DetailList rows={[
-          ['비용', a.base ? fmtWon(isBlank(item.estimate) ? item.target : item.estimate) : ''],
+          ['예상 비용', a.base ? fmtWon(isBlank(item.estimate) ? item.target : item.estimate) : ''],
           ['계약 금액', isBlank(item.contract) ? '' : fmtWon(item.contract)],
           ['대분류', categories.find((c) => c.id === item.categoryId)?.name ?? ''],
           ['업체', vendor ? `${vendor.category} · ${vendor.name}` : ''],
@@ -173,7 +173,7 @@ function ItemEditForm({ x, setX, valid, categories, vendors, update }: {
       <SelectBox label="대분류" value={x.categoryId} onChange={(v) => set('categoryId', v)} options={categories.map((c) => ({ value: c.id, label: c.name }))} />
       {/* 금액은 두 칸: 비용(견적이 있으면 견적, 없으면 목표 금액 칸을 고친다 — 저장 필드는 그대로)과 계약 금액(있으면 계약 금액이 비용이 됨) */}
       <div className="grid gap-4 sm:grid-cols-2">
-        <MoneyInput label="비용" value={x[costKey]} onChange={(v) => set(costKey, v)} onValidity={valid('cost')} />
+        <MoneyInput label="예상 비용" value={x[costKey]} onChange={(v) => set(costKey, v)} onValidity={valid('cost')} />
         <MoneyInput label="계약 금액" placeholder="계약하면 넣기" value={x.contract} onChange={(v) => set('contract', v)} onValidity={valid('contract')} warning={issues.fields.contract?.warning} />
       </div>
       {/* 세로 목록: 제목 한 줄 + 설명 한 줄, 오른쪽에 체크 (좁은 칸에 세 칸으로 나뉘어 줄이 끊기지 않게) */}
@@ -211,7 +211,7 @@ function ItemEditForm({ x, setX, valid, categories, vendors, update }: {
             <div key={p.id} className={cn('grid gap-4 rounded-xl border p-4', p.paid ? 'border-success/40 bg-success-soft/30' : 'bg-card')}>
               <div className="flex items-center justify-between gap-2">
                 <SelectBox ariaLabel="결제 구분" value={p.kind} onChange={(v) => setPay(p.id, { kind: v as PaymentKind })} options={KINDS} triggerClassName="w-32 font-semibold" />
-                <Button type="button" variant="ghost" className="text-muted-foreground hover:text-destructive" onClick={() => setX((q) => ({ ...q, payments: q.payments.filter((y) => y.id !== p.id) }))}><Trash2 className="size-4" />이 결제 빼기</Button>
+                <Button type="button" variant="ghost" className="text-muted-foreground hover:text-destructive" onClick={() => setX((q) => ({ ...q, payments: q.payments.filter((y) => y.id !== p.id) }))}><Trash2 className="size-4" />이 결제 삭제</Button>
               </div>
               <PaymentFields p={p} setPay={(patch) => setPay(p.id, patch)} iss={iss} valid={valid} />
             </div>
@@ -314,7 +314,7 @@ export function UndatedPaymentRow({ name, kind, amount, onAddDate }: { name: str
       </span>
       <span className="flex shrink-0 flex-col items-end gap-1">
         <b className="num text-[15px]">{fmtWon(amount)}</b>
-        <Button size="sm" variant="outline" className="h-9" onClick={onAddDate}>날짜 넣기</Button>
+        <Button size="sm" variant="outline" className="h-9" onClick={onAddDate}>날짜 추가</Button>
       </span>
     </li>
   )

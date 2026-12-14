@@ -18,7 +18,7 @@ import { addMonths, daysBetween, monthOf, monthText, todayStr } from '../lib/mon
 import { monthPlan, type MonthPlan } from '../lib/plan'
 import type { Payment, Task } from '../lib/types'
 import { MoreInfo, NeedBreakdown, PAYER_LABEL, ShortageLine, SplitLine } from './Money'
-import { scheduleText, skipTask } from '../components/AreaSections'
+import { scheduleText, skipTask, TaskBadges } from '../components/AreaSections'
 import { moveLateTo } from '../lib/tasks'
 import { toast as sonner } from 'sonner'
 import { toggleTask, type ViewProps } from './types'
@@ -27,7 +27,7 @@ import { AREA_LABEL, AREAS, areaSummary, isLate, itemArea, taskTag, type Area, t
 type Go = (v: 'wedding' | 'honeymoon' | 'home' | 'money') => void
 const AREA_VIEW: Record<Area, 'wedding' | 'honeymoon' | 'home'> = { wedding: 'wedding', trip: 'honeymoon', home: 'home' }
 
-/** 영역 카드: 할 일 n/m 막대 · 비용 · 낼 돈 — 카드 전체를 누르면 그 영역 화면 */
+/** 영역 카드: 완료 n/m 막대(할 일만) · 예상 비용 · 남은 결제 — 카드 전체를 누르면 그 영역 화면 */
 function AreaCard({ a, onClick }: { a: AreaSummary; onClick: () => void }) {
   const p = pct(a.done, a.total)
   return (
@@ -37,12 +37,12 @@ function AreaCard({ a, onClick }: { a: AreaSummary; onClick: () => void }) {
         <ChevronRight className="size-5 shrink-0 text-muted-foreground group-hover/a:text-primary" aria-hidden />
       </span>
       <span className="grid gap-1">
-        <span className="flex items-baseline justify-between gap-2 text-sm"><span className="text-muted-foreground">할 일</span><span><b className="num">{a.done}/{a.total}</b>{a.overdue > 0 && <span className="ml-1.5 font-semibold text-warning">밀린 일 <span className="num">{a.overdue}</span></span>}</span></span>
+        <span className="flex items-baseline justify-between gap-2 text-sm"><span className="text-muted-foreground">완료</span><span><b className="num">{a.done}/{a.total}</b>{a.overdue > 0 && <span className="ml-1.5 font-semibold text-warning">밀린 일 <span className="num">{a.overdue}</span></span>}</span></span>
         <span className="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden><span className="block h-full rounded-full bg-primary" style={{ width: `${p}%` }} /></span>
       </span>
       <span className="grid gap-0.5 border-t pt-2 text-sm">
-        <span className="flex justify-between gap-2"><span className="text-muted-foreground">비용</span><b className="num">{fmtWon(a.need)}</b></span>
-        <span className="flex justify-between gap-2"><span className="text-muted-foreground">낼 돈</span><span className="num">{fmtWon(a.left)}</span></span>
+        <span className="flex justify-between gap-2"><span className="text-muted-foreground">예상 비용</span><b className="num">{fmtWon(a.need)}</b></span>
+        <span className="flex justify-between gap-2"><span className="text-muted-foreground">남은 결제</span><span className="num">{fmtWon(a.left)}</span></span>
       </span>
     </button>
   )
@@ -50,7 +50,10 @@ function AreaCard({ a, onClick }: { a: AreaSummary; onClick: () => void }) {
 
 /** 대시보드: D-day → 총 필요한 돈 · 모은 돈 · 더 모을 돈 → 영역 카드 3개 → 이번 달·다음 달(지난 일정 안 끝난 할 일은 이번 달 맨 위, 주황) */
 export function Overview({ data, update, toast, goView }: ViewProps & { goView: Go }) {
-  const [openTask, setOpenTask] = useState<Task | null>(null)
+  const [openTaskId, setOpenTaskId] = useState<string | null>(null)
+  const setOpenTask = (t: Task | null) => setOpenTaskId(t ? t.id : null)
+  // 시트는 늘 지금 데이터로(우선순위를 바꾸면 뱃지가 바로 바뀌게)
+  const openTask = openTaskId ? data.tasks.find((t) => t.id === openTaskId) ?? null : null
   const [decide, setDecide] = useState<Task | null>(null)
   const [addFor, setAddFor] = useState<string | null>(null)
   const [payFor, setPayFor] = useState<{ id: string; start: { preset?: Partial<Payment>; paymentId?: string } } | null>(null)
@@ -208,7 +211,7 @@ function PlanCard({ plan, title, today, onAdd, onPay, onAddDate, onPaid, onToggl
             </li>
           ) : (
             <li key={e.task.id} className="flex min-h-12 items-center gap-2 py-1">
-              <button type="button" onClick={() => onOpenTask(e.task)} className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left text-[15px] font-medium hover:text-primary"><Urgent task={e.task} /><span className="min-w-0">{e.task.name} <Tag>{taskTag(e.task)}</Tag></span></button>
+              <button type="button" onClick={() => onOpenTask(e.task)} className="flex min-h-11 min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1 py-1 text-left text-[15px] font-medium hover:text-primary"><span className="min-w-0 grow">{e.task.name} <Tag>{taskTag(e.task)}</Tag></span><TaskBadges task={e.task} schedule={isLate(e.task, today) || e.task.due ? scheduleText(e.task, today) : ''} late={isLate(e.task, today)} /></button>
               <Button variant="outline" size="sm" className="shrink-0" onClick={() => onDecide(e.task)}>정했어요</Button>
             </li>
           ))}
@@ -239,25 +242,18 @@ function PlanCard({ plan, title, today, onAdd, onPay, onAddDate, onPaid, onToggl
   )
 }
 
-/** 최우선이면 제목 앞 빨간 점 (체크리스트 규칙과 같음) */
-const Urgent = ({ task }: { task: Task }) => task.priority === '최우선' ? <span className="size-2 shrink-0 rounded-full bg-destructive" role="img" aria-label="최우선" /> : null
-
-/** 대시보드용 한 줄 할 일: 체크 · (최우선 빨간 점) 제목 · 영역 꼬리표 (좁으면 꼬리표만 제목 아래로) */
+/** 대시보드용 한 줄 할 일: 체크 · 제목 · 뱃지(우선순위·일정) · 영역 꼬리표. 제목이 길면 뱃지·꼬리표는 제목 아래 줄 */
 function CompactTask({ task: x, today, onToggle, onOpen }: { task: Task; today: string; onToggle: (done: boolean) => void; onOpen: () => void }) {
   const done = x.status === '완료'
+  const late = isLate(x, today)
   return (
     <li className="flex min-h-12 items-center py-1">
       <label className="-ml-2 grid size-11 shrink-0 cursor-pointer place-items-center">
         <Checkbox checked={done} onCheckedChange={(c) => onToggle(!!c)} aria-label={`${x.name} 완료`} className="size-5" />
       </label>
-      <button type="button" onClick={onOpen} className="@container flex min-h-11 min-w-0 flex-1 items-center text-left hover:text-primary">
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5 @[22rem]:flex-row @[22rem]:items-center @[22rem]:gap-2">
-          <span className={cn('flex min-w-0 flex-1 items-center gap-2 text-[15px] font-medium', done && 'text-muted-foreground line-through')}><Urgent task={x} /><span className="line-clamp-2 min-w-0">{x.name}</span></span>
-          <span className="flex shrink-0 items-center gap-1.5 text-[13px] text-muted-foreground">
-            {(isLate(x, today) || x.due) && <span className={cn('num', isLate(x, today) ? 'font-semibold text-warning' : 'text-muted-foreground')}>{scheduleText(x, today)}</span>}
-            <span>{taskTag(x)}</span>
-          </span>
-        </span>
+      <button type="button" onClick={onOpen} className="flex min-h-11 min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1 text-left hover:text-primary">
+        <span className={cn('min-w-0 grow text-[15px] font-medium', done && 'text-muted-foreground line-through')}><span className="line-clamp-2">{x.name}</span></span>
+        <TaskBadges task={x} schedule={late || x.due ? scheduleText(x, today) : ''} late={late}><span className="text-[13px] text-muted-foreground">{taskTag(x)}</span></TaskBadges>
       </button>
     </li>
   )

@@ -15,10 +15,9 @@ import { homeItem } from '../lib/home'
 import { guestExtra } from '../lib/guests'
 import { checkText } from '../lib/validate'
 import type { BudgetCategory, BudgetData, BudgetItem, Num, VenueItem } from '../lib/types'
-import { AreaCost, ChecklistGroups, OpenRow, TaskList } from '../components/AreaSections'
+import { AreaCost, OpenRow, TaskList } from '../components/AreaSections'
 import { Vendors } from './Vendors'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Checklist } from '../components/Checklist'
 import type { ViewProps } from './types'
 
 /** 예식장 계약서에서 확인할 것 (예전 대시보드 목록) */
@@ -32,7 +31,7 @@ const CONTRACT_CHECKS = [
 
 const blankVenue = (): VenueItem => ({ id: '', name: '', unit: '', qty: '', amount: '', status: '미확인', notes: '' })
 
-/** 결혼식 준비: 탭 할 일(일정 한 목록 + 업체 계약 전 확인) | 비용(대분류 줄 → 시트) | 업체 */
+/** 결혼식 준비: 탭 할 일(일정 한 목록 + 기간·중요만) | 비용(대분류 줄 → 시트) | 업체(업체마다 계약 전 확인은 업체 시트 안) */
 export function Wedding({ data, update, toast, openSeed, tab, setTab, tool, clearTool }: ViewProps & { openSeed: () => void; tab: string; setTab: (t: string) => void; tool?: string | null; clearTool?: () => void }) {
   const [openItem, setOpenItem] = useState<{ id: string; draft?: BudgetItem } | null>(null)
   const [openCat, setOpenCat] = useState<string | null>(null)
@@ -83,14 +82,6 @@ export function Wedding({ data, update, toast, openSeed, tab, setTab, tool, clea
         </TabsList>
         <TabsContent value="todo">
           <TaskList data={data} update={update} toast={toast} area="wedding" />
-          <ChecklistGroups groups={[{
-            key: 'vendor-checks', name: '업체 계약 전 확인', done: data.checks.filter((_, i) => data.checkDone[i]).length, total: data.checks.length,
-            content: <Checklist items={data.checks.map((name, i) => ({ id: String(i), name, done: !!data.checkDone[i] }))} addLabel="확인할 것 추가"
-              onToggle={(id, v) => update((d) => { d.checkDone[Number(id)] = v })}
-              onSave={(r) => update((d) => { d.checks[Number(r.id)] = r.name })}
-              onDelete={(id) => update((d) => { d.checks.splice(Number(id), 1); d.checkDone.splice(Number(id), 1) })}
-              onAdd={(name) => update((d) => { d.checks.push(name); d.checkDone[d.checks.length - 1] = false })} />,
-          }]} />
         </TabsContent>
         <TabsContent value="cost">
           <AreaCost data={data} update={update} toast={toast} area="wedding" onEditBudget={setOpenCat}

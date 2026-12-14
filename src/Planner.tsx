@@ -53,7 +53,8 @@ const firstTab = (v: ViewKey) => VIEW_TABS[v]?.[0] ?? ''
 
 /**
  * 주소 해시 → 화면·탭. 예전 주소는 그 화면 첫 탭으로:
- * #monthly(체크리스트) → 대시보드, #budget·#vendors → 결혼식 준비, #funds·#money* → 자금 현황, #trip → 신혼여행 준비
+ * #monthly(체크리스트) → 대시보드, #budget·#vendors → 결혼식 준비, #funds·#money* → 자금 현황, #trip → 신혼여행 준비,
+ * #wedding/checklist → 결혼식 업체, #home/checklist → 신혼집 계약
  */
 export function parseHash(hash = typeof location === 'undefined' ? '' : location.hash): { view: ViewKey; tab: string } {
   const [h, t = ''] = hash.replace(/^#/, '').split('/')
@@ -62,7 +63,9 @@ export function parseHash(hash = typeof location === 'undefined' ? '' : location
     : h === 'home' ? 'home'
     : h === 'funds' || h.startsWith('money') ? 'money'
     : 'overview'
-  const tab = h === VIEW_KEY_OF[view] && VIEW_TABS[view]?.includes(t) ? t : firstTab(view)
+  // 잠깐 있던 체크리스트 탭 주소: 결혼식은 업체(업체 계약 전 확인), 신혼집은 계약
+  const t2 = view === 'wedding' && t === 'checklist' ? 'vendors' : t
+  const tab = h === VIEW_KEY_OF[view] && VIEW_TABS[view]?.includes(t2) ? t2 : firstTab(view)
   return { view, tab }
 }
 const VIEW_KEY_OF: Record<ViewKey, string> = { overview: 'overview', wedding: 'wedding', honeymoon: 'honeymoon', home: 'home', money: 'money' }
@@ -100,8 +103,19 @@ export function Planner() {
   useEffect(() => {
     const h = hashOf(view, tab)
     if (location.hash === h) return
-    if (location.hash) history.pushState(null, '', h); else history.replaceState(null, '', h)
+    // 같은 화면·탭을 가리키는 예전 주소(#wedding/checklist 등)는 기록을 쌓지 않고 바꿔 둔다
+    const cur = parseHash()
+    if (location.hash && (cur.view !== view || cur.tab !== tab)) history.pushState(null, '', h); else history.replaceState(null, '', h)
   }, [view, tab])
+  // 탭 줄이 가로로 넘치면(신혼집 375) 고른 탭이 보이게 탭 줄만 옆으로 민다
+  useEffect(() => {
+    const t = document.querySelector<HTMLElement>('[role=tablist] [role=tab][data-state=active]')
+    const l = t?.parentElement
+    if (!t || !l || l.scrollWidth <= l.clientWidth) return
+    const left = t.offsetLeft - l.offsetLeft, right = left + t.offsetWidth
+    if (left < l.scrollLeft) l.scrollLeft = left - 16
+    else if (right > l.scrollLeft + l.clientWidth) l.scrollLeft = right - l.clientWidth + 16
+  }, [view, tab, data === null])
   useEffect(() => {
     // 예전 주소(#vendors 등)는 같은 화면이어도 지금 주소로 바꿔 둔다
     const on = () => { const r = parseHash(); setRoute(r); if (location.hash !== hashOf(r.view, r.tab)) history.replaceState(null, '', hashOf(r.view, r.tab)) }

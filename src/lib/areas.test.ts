@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addAreaMoney, areaCategories, AREAS, areaSummary, areaTasks, homeTopicOfGroup, homeTopicOfItem, homeTopicOfTask, isLate, itemArea, scheduleMonth, scheduleText, sortTasks, taskArea } from './areas'
+import { addAreaMoney, areaCategories, AREAS, areaSummary, areaTasks, groupDone, homeGroupRows, inTaskRange, isImportant, presetRange, rangeText, sortEntries, homeTopicOfGroup, homeTopicOfItem, homeTopicOfTask, isLate, itemArea, scheduleMonth, scheduleText, sortTasks, taskArea } from './areas'
 import { createDefaults } from './defaults'
 import { moneySummary } from './finance/people'
 import { budget, cat, finance, item, pay } from './finance/testkit'
@@ -56,16 +56,21 @@ describe('영역 세 개: 결혼식 · 신혼여행 · 신혼집', () => {
     expect(a[2]).toMatchObject({ need: 24_100_000, paid: 700_000 })
   })
 
-  it('할 일 진행: 분류가 맞는 할 일(안 해도 됨 제외) + 그 영역 체크리스트 전부(업체 계약 전 확인 · 준비할 것 · 신혼집)', () => {
+  it('완료한 일: 할 일(안 해도 됨 제외) + 신혼집 체크리스트 묶음(하위 다 체크 = 1개 완료). 신혼여행 준비할 것은 할 일 목록이라 셈', () => {
     const d = doc()
     const t = (p: Partial<Task>): Task => ({ id: Math.random().toString(36), month: '2030-03', category: '웨딩', name: 'x', priority: '보통', status: '미확인', due: '', notes: '', ...p })
     d.tasks = [t({ status: '완료' }), t({ month: '2030-01' }), t({ status: '해당 없음' }), t({ category: '신혼여행' }), t({ category: '자금' })]
     d.tripTasks = [{ id: 'a', name: 'a', notes: '', done: true }]
     d.homeChecks = [{ id: 'h', stage: 'contract', name: 'h', done: false }]
     d.checks = ['a', 'b']; d.checkDone = [true]
-    expect(areaSummary(d, 'wedding', T)).toMatchObject({ done: 2, total: 4, overdue: 1 })
+    // 결혼식: 할 일 2(완료 1). 예전 '업체 계약 전 확인' 묶음은 업체마다의 체크리스트로 바뀌어 세지 않음
+    expect(areaSummary(d, 'wedding', T)).toMatchObject({ done: 1, total: 2, overdue: 1 })
     expect(areaSummary(d, 'trip', T)).toMatchObject({ done: 1, total: 2, overdue: 0 })
-    expect(areaSummary(d, 'home', T)).toMatchObject({ done: 0, total: 1 })
+    // 신혼집: 기본 묶음 3개(계약서 쓸 때 0/1, 잔금·대출 0/0)
+    expect(areaSummary(d, 'home', T)).toMatchObject({ done: 0, total: 3 })
+    d.checkDone = [true, true]; d.homeChecks[0].done = true
+    expect(areaSummary(d, 'wedding', T)).toMatchObject({ done: 1, total: 2 })
+    expect(areaSummary(d, 'home', T)).toMatchObject({ done: 1, total: 3 })
   })
 
   it('+ 추가: 새 항목(결제일·낸 사람·이미 냄) → 영역 드는 돈·낸 돈과 총 필요한 돈이 같이 늘어난다', () => {
@@ -160,4 +165,53 @@ describe('일정 글씨 (모든 화면 같은 함수)', () => {
     expect(scheduleText({ month: '2027-03', due: '2027-03-05' }, today)).toBe('2027년 3월 5일')
     expect(scheduleText({ month: '', due: '' }, today)).toBe('')
   })
+})
+
+describe('할 일 기간 필터', () => {
+  const today = '2026-12-14'
+  const t = (due: string, month: string, status = '미확인') => ({ due, month, status })
+  it('이번 달 · 앞으로 3달 프리셋, 버튼 글씨', () => {
+    expect(presetRange('month', today)).toMatchObject({ from: '2026-12-01', to: '2026-12-31' })
+    const r = presetRange('next3', today)
+    expect(r).toMatchObject({ from: '2026-12-01', to: '2027-02-28' })
+    expect(rangeText(r, today)).toBe('12월 1일 ~ 2027년 2월 28일')
+    expect([rangeText({ kind: 'all' }, today), rangeText({ kind: 'late' }, today)]).toEqual(['전체', '지난 일'])
+  })
+  it('날짜는 범위 안, 달만 있는 할 일은 그 달이 겹치면, 일정 없음은 전체에서만', () => {
+    const r = { kind: 'range' as const, from: '2026-12-01', to: '2027-02-28' }
+    expect(inTaskRange(t('2026-12-20', '2026-12'), r, today)).toBe(true)
+    expect(inTaskRange(t('2027-03-01', '2027-03'), r, today)).toBe(false)
+    expect(inTaskRange(t('', '2027-02'), r, today)).toBe(true)
+    expect(inTaskRange(t('', '2026-11'), r, today)).toBe(false)
+    expect(inTaskRange(t('', '2026-11'), { kind: 'range', from: '2026-11-30', to: '2026-12-05' }, today)).toBe(true)
+    expect(inTaskRange(t('', ''), r, today)).toBe(false)
+    expect(inTaskRange(t('', ''), { kind: 'all' }, today)).toBe(true)
+    expect(inTaskRange(t('', '2026-10'), { kind: 'late' }, today)).toBe(true)
+    expect(inTaskRange(t('', '2026-10', '완료'), { kind: 'late' }, today)).toBe(false)
+  })
+  it('중요 = 최우선·높음', () => {
+    expect(['최우선', '높음', '보통', undefined].map((priority) => isImportant({ priority }))).toEqual([true, true, false, false])
+  })
+})
+
+describe('체크리스트 묶음 = 하위 체크가 있는 할 일', () => {
+  it('신혼집 묶음 날짜: 계약서 쓸 때 = 계약금 날짜, 잔금 치를 때 = 잔금일, 전세대출 = 없음(목록 끝)', () => {
+    const d = createDefaults()
+    d.homeFund = { ...d.homeFund, contractDate: '2027-01-10', balanceDate: '2027-02-20' }
+    const g = homeGroupRows(d)
+    expect(g.map((x) => [x.id, x.date, x.topic])).toEqual([['contract', '2027-01-10', 'contract'], ['balance', '2027-02-20', 'contract'], ['loan', '', 'loan']])
+  })
+  it('완료: 하위가 하나 이상이고 다 체크', () => {
+    expect([groupDone({ done: 0, total: 0 }), groupDone({ done: 2, total: 3 }), groupDone({ done: 3, total: 3 })]).toEqual([false, false, true])
+  })
+})
+
+describe('정렬: 날짜순 / 우선순위 높은 순 / 낮은 순 (같은 우선순위 안은 날짜순, 묶음은 보통)', () => {
+  const l = [
+    { key: '2026-12-20', priority: '보통', n: 'a' }, { key: '2026-10-32', priority: '높음', n: 'b' },
+    { key: '2027-01-05', priority: '최우선', n: 'c' }, { key: '9999', n: 'g' }, { key: '2026-11-01', priority: '최우선', n: 'd' },
+  ]
+  it('날짜순', () => expect(sortEntries(l, 'date').map((x) => x.n).join('')).toBe('bdacg'))
+  it('높은 순', () => expect(sortEntries(l, 'high').map((x) => x.n).join('')).toBe('dcbag'))
+  it('낮은 순', () => expect(sortEntries(l, 'low').map((x) => x.n).join('')).toBe('agbdc'))
 })

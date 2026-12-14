@@ -335,7 +335,7 @@ export function Money({ data, update, toast, tab = 'saving', setTab = () => unde
               if (!rec) { rec = { month: cell.month, personId: cell.personId, actual: '' }; x.savings.push(rec) }
               rec.actual = d.actual
             })
-            toast(isBlank(d.actual) ? '저축 기록을 지웠어요' : `${cell.personId === 'groom' ? '신랑' : '신부'} 가진 돈에 ${fmtWon(d.actual)}을 더했어요`)
+            toast(isBlank(d.actual) ? '저축 기록을 삭제했어요' : `${cell.personId === 'groom' ? '신랑' : '신부'} 가진 돈에 ${fmtWon(d.actual)}을 더했어요`)
           }} />
       )}
 

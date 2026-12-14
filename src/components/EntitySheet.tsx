@@ -53,7 +53,7 @@ interface Props<T> {
  * 상세 보기 → 편집 → 저장/취소. 모바일은 아래에서, PC는 오른쪽에서 열린다.
  * 삭제는 ⋯ 메뉴 안에만 있고 확인을 받는다.
  */
-export function EntitySheet<T>({ open, onOpenChange, value, title, description, badges, view, edit, validate, onSave, onDelete, deleteConfirm, startInEdit, viewFooter, editLabel = '편집', asDialog }: Props<T>) {
+export function EntitySheet<T>({ open, onOpenChange, value, title, description, badges, view, edit, validate, onSave, onDelete, deleteConfirm, startInEdit, viewFooter, editLabel = '수정', asDialog }: Props<T>) {
   const mobile = useIsMobile()
   const [mode, setMode] = useState<'view' | 'edit'>(startInEdit ? 'edit' : 'view')
   const [draft, setDraftState] = useState<T>(() => structuredClone(value))
@@ -115,7 +115,7 @@ export function EntitySheet<T>({ open, onOpenChange, value, title, description, 
         </SheetHeaderActions>
       </div>
       {badges && <div className="flex flex-wrap gap-2">{badges}</div>}
-      {description ? <DialogDescription>{description}</DialogDescription> : <DialogDescription className="sr-only">{mode === 'edit' ? '편집' : '상세'}</DialogDescription>}
+      {description ? <DialogDescription>{description}</DialogDescription> : <DialogDescription className="sr-only">{mode === 'edit' ? '수정' : '상세'}</DialogDescription>}
     </div>
   )
   const body = (
@@ -179,7 +179,7 @@ export function EntitySheet<T>({ open, onOpenChange, value, title, description, 
             <AlertDialogDescription>바꾼 내용은 저장되지 않아요.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel className="h-11">계속 편집</AlertDialogCancel>
+            <AlertDialogCancel className="h-11">계속 수정</AlertDialogCancel>
             <AlertDialogAction variant="destructive" className="h-11" onClick={() => { setConfirmClose(false); onOpenChange(false) }}>저장하지 않고 닫기</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -204,7 +204,7 @@ export function EntitySheet<T>({ open, onOpenChange, value, title, description, 
 }
 
 /** 편집이 없는 단순 시트 (화면 도구: 초기값 가져오기, 이전 예산표 등) */
-export function PanelSheet({ open, onOpenChange, title, description, children, wide }: { open: boolean; onOpenChange: (o: boolean) => void; title: ReactNode; description?: ReactNode; children: ReactNode; wide?: boolean }) {
+export function PanelSheet({ open, onOpenChange, title, description, children, wide, actions }: { open: boolean; onOpenChange: (o: boolean) => void; title: ReactNode; description?: ReactNode; children: ReactNode; wide?: boolean; actions?: ReactNode }) {
   const mobile = useIsMobile()
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -214,7 +214,7 @@ export function PanelSheet({ open, onOpenChange, title, description, children, w
         <div className="grid gap-1 border-b px-4 pt-3 pb-3 sm:px-6">
           <div className="flex items-start gap-2">
             <DialogTitle className="min-w-0 flex-1 pt-2 text-xl leading-snug">{title}</DialogTitle>
-            <SheetHeaderActions />
+            <SheetHeaderActions>{actions}</SheetHeaderActions>
           </div>
           {description ? <DialogDescription>{description}</DialogDescription> : <DialogDescription className="sr-only">{title}</DialogDescription>}
         </div>
