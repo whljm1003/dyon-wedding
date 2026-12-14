@@ -36,7 +36,7 @@ export function AddPlanSheet({ data, month, open, onOpenChange, update, toast, i
       description={`${monthText(month)}에 ${kinds.join(' · ')}을 적어요`}
       validate={(d) => [
         (d.kind !== '쓸 돈' || d.itemId === NEW_ITEM) ? checkText(d.name, { required: true, max: 80, label: '이름' }).error : undefined,
-        d.kind === '쓸 돈' && (isBlank(d.amount) || won(d.amount) <= 0) ? '금액을 넣어 주세요' : undefined,
+        d.kind === '쓸 돈' && (isBlank(d.amount) || won(d.amount) === 0) ? '금액을 넣어 주세요' : undefined,
         d.kind === '쓸 돈' && !d.date ? '낼 날을 골라 주세요' : undefined,
       ].filter((x): x is string => !!x)}
       edit={(d, set, valid) => <>

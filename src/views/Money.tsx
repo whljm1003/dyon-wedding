@@ -15,6 +15,7 @@ import { fmtWon, isBlank, won } from '../lib/money'
 import { monthLabeler, monthOf, monthText, todayStr } from '../lib/months'
 import { RANGES } from '../lib/validate'
 import type { FinanceData, Payer, WonOrBlank } from '../lib/types'
+import { AreaTasks } from '../components/AreaSections'
 import type { ViewProps } from './types'
 
 export const PAYER_LABEL: Record<Payer, string> = { groom: '신랑', bride: '신부', both: '같이' }
@@ -125,6 +126,9 @@ export function Money({ data, update, toast }: ViewProps) {
         </div>
         <ShortageLine s={s} />
       </Card>
+
+      {/* 자금 할 일(저축 등): 영역이 없는 할 일은 여기서 챙긴다. 대시보드 이번 달·다음 달에도 '자금' 꼬리표로 나온다 */}
+      <AreaTasks data={data} update={update} toast={toast} area={null} title="자금 할 일" />
 
       {/* 1. 지금 가진 돈 */}
       <Card className="gap-2 p-4 sm:p-5">

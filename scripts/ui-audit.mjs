@@ -289,6 +289,12 @@ for (const w of WIDTHS) {
     const got = await page.evaluate(() => location.hash)
     if (got !== '#money') { report.push({ width: w, where: '모은 돈 카드', type: '열기 실패', detail: `#money 기대, ${got}` }); total++ }
   }
+  // 자금 할 일은 돈 자세히에만, 대시보드 할 일 줄에는 우선순위 칩 없음(최우선은 빨간 점)
+  await go('overview')
+  if (await page.locator('main h3:has-text("자금 할 일")').count()) { report.push({ width: w, where: '대시보드', type: '중복 섹션', detail: '자금 할 일이 대시보드에 있음' }); total++ }
+  if (await page.locator('main [data-slot=card] span:text-is("높음"), main [data-slot=card] span:text-is("최우선")').count()) { report.push({ width: w, where: '대시보드', type: '우선순위 칩', detail: '높음·최우선 칩이 남아 있음' }); total++ }
+  await go('money')
+  if (!(await page.locator('main h3:has-text("자금 할 일")').count())) { report.push({ width: w, where: '돈 자세히', type: '섹션 없음', detail: '자금 할 일이 없음' }); total++ }
   // 대시보드 영역 카드 → 그 영역
   for (const [area, hash] of [['wedding', '#wedding'], ['trip', '#honeymoon'], ['home', '#home']]) {
     await go('overview')

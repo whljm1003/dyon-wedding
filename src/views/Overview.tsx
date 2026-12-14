@@ -8,7 +8,6 @@ import { AddPlanSheet } from '../components/AddPlanSheet'
 import { EntitySheet } from '../components/EntitySheet'
 import { TextInput } from '../components/form'
 import { ItemSheetById, PaidButton, UndatedPaymentRow } from '../components/ItemSheet'
-import { PriorityPill } from '../components/status'
 import { TaskSheet } from '../components/TaskSheet'
 import { setPaymentPaid } from '../components/common'
 import { formatKoDate } from '../lib/dates'
@@ -20,8 +19,8 @@ import { monthPlan, type MonthPlan } from '../lib/plan'
 import type { Payment, Task } from '../lib/types'
 import { MoreInfo, PAYER_LABEL, ShortageLine, SplitLine } from './Money'
 import { toggleTask, type ViewProps } from './types'
-import { AreaTasks } from '../components/AreaSections'
-import { AREA_LABEL, AREAS, areaSummary, itemArea, taskTag, type Area, type AreaSummary } from '../lib/areas'
+import { AREA_LABEL, AREAS, areaSummary, areaTasks, itemArea, taskTag, type Area, type AreaSummary } from '../lib/areas'
+import { isOverdueTask } from '../lib/tasks'
 
 type Go = (v: 'wedding' | 'honeymoon' | 'home' | 'money') => void
 const AREA_VIEW: Record<Area, 'wedding' | 'honeymoon' | 'home'> = { wedding: 'wedding', trip: 'honeymoon', home: 'home' }
@@ -36,7 +35,7 @@ function AreaCard({ a, onClick }: { a: AreaSummary; onClick: () => void }) {
         <span className="text-[13px] font-semibold text-primary opacity-80 group-hover/a:opacity-100">준비하기 ›</span>
       </span>
       <span className="grid gap-1">
-        <span className="flex items-baseline justify-between gap-2 text-sm"><span className="text-muted-foreground">할 일</span><span><b className="num">{a.done}/{a.total}</b> <span className="text-muted-foreground">완료</span>{a.overdue > 0 && <span className="ml-1.5 font-semibold text-warning">밀린 일 <span className="num">{a.overdue}</span></span>}</span></span>
+        <span className="flex items-baseline justify-between gap-2 text-sm"><span className="text-muted-foreground">할 일·체크리스트</span><span><b className="num">{a.done}/{a.total}</b> <span className="text-muted-foreground">완료</span>{a.overdue > 0 && <span className="ml-1.5 font-semibold text-warning">밀린 일 <span className="num">{a.overdue}</span></span>}</span></span>
         <span className="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden><span className="block h-full rounded-full bg-primary" style={{ width: `${p}%` }} /></span>
       </span>
       <span className="grid gap-0.5 border-t pt-2 text-sm">
@@ -48,7 +47,7 @@ function AreaCard({ a, onClick }: { a: AreaSummary; onClick: () => void }) {
   )
 }
 
-/** 대시보드: D-day → 총 필요한 돈 · 모은 돈 · 더 모을 돈 → 영역 카드 3개 → 이번 달·다음 달 → 자금 할 일 */
+/** 대시보드: D-day → 총 필요한 돈 · 모은 돈 · 더 모을 돈(자금 밀린 일 한 줄) → 영역 카드 3개 → 이번 달·다음 달 */
 export function Overview({ data, update, toast, goView }: ViewProps & { goView: Go }) {
   const [openTask, setOpenTask] = useState<Task | null>(null)
   const [decide, setDecide] = useState<Task | null>(null)
@@ -62,6 +61,8 @@ export function Overview({ data, update, toast, goView }: ViewProps & { goView: 
   const allDone = areas.reduce((t, a) => t + a.done, 0), allTotal = areas.reduce((t, a) => t + a.total, 0)
   const p = pct(allDone, allTotal)
   const dday = f.weddingDate ? daysBetween(today, f.weddingDate) : 0
+  // 자금 할 일은 돈 자세히 화면에 있고, 대시보드에는 밀린 것만 한 줄
+  const moneyOverdue = areaTasks(data.tasks, null).filter((t) => isOverdueTask(t, tm)).length
   const plans = [monthPlan(data, tm, today), monthPlan(data, addMonths(tm, 1), today)]
   const planThisMonth = (['groom', 'bride'] as const).some((pid) => saveTarget(f, pid, tm) > 0)
   const saveLine = (['groom', 'bride'] as const).map((pid) => {
@@ -99,11 +100,16 @@ export function Overview({ data, update, toast, goView }: ViewProps & { goView: 
               : <SplitLine v={s.more} />}
           </div>
         </div>
-        {(planThisMonth || s.shortage) && (
+        {(planThisMonth || s.shortage || moneyOverdue > 0) && (
           <div className="grid gap-1 border-t px-4 py-2 sm:px-5">
             {planThisMonth && (
               <button type="button" onClick={() => goView('money')} className="flex min-h-10 items-center justify-between gap-2 text-left text-sm text-muted-foreground hover:text-primary">
                 <span>{monthText(tm)} 저축 {saveLine}</span><span className="font-semibold text-primary">기록하기 ›</span>
+              </button>
+            )}
+            {moneyOverdue > 0 && (
+              <button type="button" data-money-overdue="" onClick={() => goView('money')} className="flex min-h-10 items-center justify-between gap-2 text-left text-sm font-semibold text-warning hover:text-primary">
+                <span>자금 밀린 일 <span className="num">{moneyOverdue}</span></span><span className="text-primary">돈 자세히 ›</span>
               </button>
             )}
             <ShortageLine s={s} />
@@ -129,8 +135,6 @@ export function Overview({ data, update, toast, goView }: ViewProps & { goView: 
         ))}
       </div>
 
-      {/* 자금 할 일(저축 등)은 영역이 없어 대시보드에 */}
-      <AreaTasks data={data} update={update} toast={toast} area={null} title="자금 할 일" />
 
       {addFor && <AddPlanSheet data={data} month={addFor} open onOpenChange={(o) => !o && setAddFor(null)} update={update} toast={toast} />}
       {decide && (
@@ -197,7 +201,7 @@ function PlanCard({ plan, title, today, onAdd, onPay, onAddDate, onPaid, onToggl
             </li>
           ) : (
             <li key={e.task.id} className="flex min-h-12 items-center gap-2 py-1">
-              <button type="button" onClick={() => onOpenTask(e.task)} className="min-h-11 min-w-0 flex-1 text-left text-[15px] font-medium hover:text-primary">{e.task.name} <Tag>{taskTag(e.task)}</Tag></button>
+              <button type="button" onClick={() => onOpenTask(e.task)} className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left text-[15px] font-medium hover:text-primary"><Urgent task={e.task} /><span className="min-w-0">{e.task.name} <Tag>{taskTag(e.task)}</Tag></span></button>
               <Button variant="outline" size="sm" className="shrink-0" onClick={() => onDecide(e.task)}>정했어요</Button>
             </li>
           ))}
@@ -226,7 +230,10 @@ function PlanCard({ plan, title, today, onAdd, onPay, onAddDate, onPaid, onToggl
   )
 }
 
-/** 대시보드용 한 줄 할 일: 체크 · 제목 · 분류/우선순위 (좁으면 배지만 제목 아래로) */
+/** 최우선이면 제목 앞 빨간 점 (체크리스트 규칙과 같음) */
+const Urgent = ({ task }: { task: Task }) => task.priority === '최우선' ? <span className="size-2 shrink-0 rounded-full bg-destructive" role="img" aria-label="최우선" /> : null
+
+/** 대시보드용 한 줄 할 일: 체크 · (최우선 빨간 점) 제목 · 영역 꼬리표 (좁으면 꼬리표만 제목 아래로) */
 function CompactTask({ task: x, today, onToggle, onOpen }: { task: Task; today: string; onToggle: (done: boolean) => void; onOpen: () => void }) {
   const done = x.status === '완료'
   return (
@@ -236,12 +243,11 @@ function CompactTask({ task: x, today, onToggle, onOpen }: { task: Task; today: 
       </label>
       <button type="button" onClick={onOpen} className="@container flex min-h-11 min-w-0 flex-1 items-center text-left hover:text-primary">
         <span className="flex min-w-0 flex-1 flex-col gap-0.5 @[22rem]:flex-row @[22rem]:items-center @[22rem]:gap-2">
-          <span className={cn('line-clamp-2 min-w-0 flex-1 text-[15px] font-medium', done && 'text-muted-foreground line-through')}>{x.name}</span>
+          <span className={cn('flex min-w-0 flex-1 items-center gap-2 text-[15px] font-medium', done && 'text-muted-foreground line-through')}><Urgent task={x} /><span className="line-clamp-2 min-w-0">{x.name}</span></span>
           <span className="flex shrink-0 items-center gap-1.5 text-[13px] text-muted-foreground">
             {x.month < monthOf(today) && <span className="font-semibold text-destructive">{monthText(x.month)}에 못 한 일</span>}
             {x.due && <span className={cn('num', x.due < today && 'font-semibold text-destructive')}>{formatKoDate(x.due, { year: false, weekday: false })}</span>}
             <span>{taskTag(x)}</span>
-            <PriorityPill priority={x.priority} />
           </span>
         </span>
       </button>

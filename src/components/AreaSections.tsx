@@ -26,12 +26,12 @@ import type { ViewProps } from '../views/types'
 
 const PAYER: Record<Payer, string> = { groom: '신랑', bride: '신부', both: '같이' }
 
-/** 영역 화면 머리 아래 한 줄: "할 일 n/m 완료 · 드는 돈 X원 중 Y원 냄" */
+/** 영역 화면 머리 아래 한 줄: "할 일·체크리스트 n/m 완료 · 드는 돈 X원 중 Y원 냄" (할 일 + 여행 준비할 것·신혼집 체크리스트) */
 export function AreaSummaryLine({ data, area }: { data: PlannerData; area: Area }) {
   const a = areaSummary(data, area, todayStr())
   return (
     <span className="flex flex-wrap gap-x-1.5">
-      <span className="whitespace-nowrap">할 일 <b className="num font-semibold text-foreground">{a.done}/{a.total}</b> 완료</span>·
+      <span className="whitespace-nowrap">할 일·체크리스트 <b className="num font-semibold text-foreground">{a.done}/{a.total}</b> 완료</span>·
       <span className="whitespace-nowrap">드는 돈 <b className="num font-semibold text-foreground">{fmtWon(a.need)}</b> 중</span>
       <span className="whitespace-nowrap"><b className="num font-semibold text-foreground">{fmtWon(a.paid)}</b> 냄</span>
     </span>
@@ -39,12 +39,15 @@ export function AreaSummaryLine({ data, area }: { data: PlannerData; area: Area 
 }
 
 /** 할 일 한 줄: 체크 · (최우선이면 빨간 점) 제목 · 오른쪽(휴대폰은 아래) 작은 회색 달·마감일 */
-export function TaskRow({ task: t, checked, onCheck, onOpen, extra, selectLabel, meta }: {
+export function TaskRow({ task: t, checked, onCheck, onOpen, extra, selectLabel, meta, select }: {
   task: Task; checked: boolean; onCheck: (v: boolean) => void; onOpen: () => void; extra?: React.ReactNode; selectLabel?: string; meta?: string
+  /** 고르기 모드: 'off' 안 고름(줄 배경 강조), 'on' 고름(강조색) */
+  select?: 'off' | 'on'
 }) {
   const done = t.status === '완료'
   return (
-    <li className="group/row flex min-h-12 items-center gap-1 rounded-md">
+    <li data-select={select} className={cn('group/row flex min-h-12 items-center gap-1 rounded-md transition-colors',
+      select === 'off' && 'my-1 bg-muted/70', select === 'on' && 'my-1 bg-primary/10 ring-2 ring-primary/50')}>
       <label className="grid size-11 shrink-0 cursor-pointer place-items-center">
         <Checkbox className="size-6" checked={checked} onCheckedChange={(c) => onCheck(!!c)} aria-label={selectLabel ?? `${t.name} 완료`} />
       </label>
@@ -103,9 +106,10 @@ export function AreaTasks({ data, update, toast, area, title = '할 일' }: View
 
       {/* 밀린 일: 늘 펼침, 0이면 숨김 */}
       {g.overdue.length > 0 && (
-        <div className="mt-2 rounded-lg border border-warning/30 px-2 pt-2 pb-1">
+        <div className={cn('mt-2 rounded-lg border px-2 pt-2 pb-1', selecting ? 'border-primary/40' : 'border-warning/30')}>
           <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-            <h4 className="text-[15px] font-bold text-warning">밀린 일 <span className="num">{g.overdue.length}</span></h4>
+            <h4 className="text-[15px] font-bold text-warning">밀린 일 <span className="num">{g.overdue.length}</span>
+              {selecting && <span role="status" className="mt-0.5 block text-sm font-semibold text-primary">안 해도 될 일을 골라 주세요</span>}</h4>
             {selecting ? (
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" variant="outline" disabled={!picked.length} onClick={() => { skip(picked); setPicked([]); setSelecting(false) }}>고른 {picked.length}개 안 해도 됨</Button>
@@ -122,6 +126,7 @@ export function AreaTasks({ data, update, toast, area, title = '할 일' }: View
             {g.overdue.map((t) => (
               <TaskRow key={t.id} task={t} meta={`${monthText(t.month)}에 못 한 일`} onOpen={() => setOpenTask(t)}
                 checked={selecting ? picked.includes(t.id) : isClosedTask(t)}
+                select={selecting ? (picked.includes(t.id) ? 'on' : 'off') : undefined}
                 selectLabel={selecting ? `${t.name} 고르기` : undefined}
                 onCheck={(v) => (selecting ? setPicked((p) => (v ? [...p, t.id] : p.filter((x) => x !== t.id))) : toggle(t, v))}
                 extra={!selecting && <>
@@ -262,11 +267,11 @@ export function AddMoneySheet({ data, update, toast, area, onClose }: ViewProps 
   const start: MoneyDraft = { categoryId: cats[0]?.id ?? '', itemId: NEW_ITEM, name: '', amount: '', payKind: '계약금', date: '', payer: 'both', paid: false }
   return (
     <EntitySheet<MoneyDraft> asDialog open onOpenChange={(o) => !o && onClose()} value={start} startInEdit view={null}
-      title={`${AREA_LABEL[area]}에 드는 돈 추가`} description="결제일을 넣으면 그 달 대시보드 ‘쓸 돈’에 나와요."
+      title={`${AREA_LABEL[area]}에 드는 돈 추가`} description="결제일을 넣으면 그 달 대시보드 ‘쓸 돈’에 나와요. 비워 두면 날짜 미정으로 남아요."
       validate={(d) => [
         d.itemId === NEW_ITEM ? checkText(d.name, { required: true, max: 60, label: '이름' }).error : undefined,
-        isBlank(d.amount) || won(d.amount) <= 0 ? '금액을 넣어 주세요' : undefined,
-        d.itemId !== NEW_ITEM && !d.date && !d.paid ? '기존 항목에는 결제일을 넣거나 ‘이미 냈어요’를 골라 주세요' : undefined,
+        // 음수 등은 금액 칸이 직접 알려 준다(메시지 한 번만): 여기서는 비었거나 0원일 때만
+        isBlank(d.amount) || won(d.amount) === 0 ? '금액을 넣어 주세요' : undefined,
       ].filter((x): x is string => !!x)}
       edit={(d, set, valid) => <>
         <div className="grid gap-4 sm:grid-cols-2">

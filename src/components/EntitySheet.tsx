@@ -135,7 +135,8 @@ export function EntitySheet<T>({ open, onOpenChange, value, title, description, 
         </>
       ) : (
         <>
-          {submitted && errors.length > 0 && <span role="alert" className="mr-auto flex items-center gap-1 text-sm font-medium text-destructive"><AlertCircle className="size-4 shrink-0" />{errors[0]}</span>}
+          {/* 칸에 빨간 안내가 있으면 그 안내 하나만 (아래에 겹쳐 쓰지 않음) */}
+          {submitted && errors.length > 0 && !Object.values(bad).some(Boolean) && <span role="alert" className="mr-auto flex items-center gap-1 text-sm font-medium text-destructive"><AlertCircle className="size-4 shrink-0" />{errors[0]}</span>}
           <Button type="button" variant="outline" className="ml-auto" onClick={cancel}>취소</Button>
           <Button type="submit" form={formId} className="min-w-24">저장</Button>
         </>

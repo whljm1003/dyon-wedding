@@ -106,7 +106,7 @@ export interface AddMoneyDraft {
   name: string
   amount: number
   payKind: PaymentKind
-  /** 결제일(선택) */
+  /** 결제일(선택). 비면 날짜 미정 결제, 이미 냈으면 오늘 */
   date: string
   payer: Payer
   /** 이미 냈어요 */
@@ -114,19 +114,20 @@ export interface AddMoneyDraft {
 }
 
 export function addAreaMoney(d: PlannerData, x: AddMoneyDraft, ids: { item: string; payment: string }, today: string): BudgetItem {
-  const hasPay = !!x.date || x.paid
+  // 결제일이 없어도 금액·구분·낸 사람을 가진 '날짜 미정' 결제로 남긴다. 이미 냈는데 날짜가 없으면 오늘
+  const date = x.date || (x.paid ? today : '')
   const old = x.itemId ? d.budget.items.find((i) => i.id === x.itemId) : undefined
   const homeCost = !old && x.area === 'home' && x.categoryId === HOME_COST_CATEGORY
   // 신혼집 화면에서 추가하던 항목과 같은 모양(결제 id 고정)으로 만든다
-  const pay = hasPay ? blankPayment({ id: homeCost ? HOME_COST_PAYMENT : ids.payment, kind: x.payKind, amount: x.amount, dueDate: x.date, paidBy: x.payer, paid: x.paid, paidDate: x.paid ? x.date || today : '' }) : null
+  const pay = blankPayment({ id: homeCost ? HOME_COST_PAYMENT : ids.payment, kind: x.payKind, amount: x.amount, dueDate: date, paidBy: x.payer, paid: x.paid, paidDate: x.paid ? date : '' })
   if (old) {
-    if (pay) old.payments.push(pay)
+    old.payments.push(pay)
     return old
   }
   const item: BudgetItem = {
     id: ids.item, categoryId: x.categoryId, name: x.name, order: Math.max(0, ...d.budget.items.map((i) => i.order)) + 1,
     target: x.amount, estimate: '', contract: '', confirmed: false, undecided: false, coveredByVenue: false, vendorId: '',
-    payments: pay ? [pay] : [], status: '미확인', notes: '',
+    payments: [pay], status: '미확인', notes: '',
     ...(homeCost ? { homeCost: true } : {}),
   }
   d.budget.items.push(item)

@@ -93,9 +93,21 @@ describe('영역 세 개: 결혼식 · 신혼여행 · 신혼집', () => {
     expect(d.budget.items.find((i) => i.id === 'i-sdm-pkg')!.payments).toHaveLength(1)
     expect(d.budget.items.some((i) => i.id === 'n')).toBe(false)
     const h = addAreaMoney(d, { area: 'home', categoryId: 'c-move', name: '입주 청소', amount: 400_000, payKind: '기타', date: '', payer: 'both', paid: false }, { item: 'n2', payment: 'p2' }, T)
-    expect(h).toMatchObject({ homeCost: true, target: 400_000, payments: [] })
+    expect(h).toMatchObject({ homeCost: true, target: 400_000 })
+    expect(h.payments).toMatchObject([{ id: HOME_COST_PAYMENT, dueDate: '', amount: 400_000, paid: false }])
     const h2 = addAreaMoney(d, { area: 'home', categoryId: 'c-move', name: '도배', amount: 100_000, payKind: '기타', date: '2030-04-02', payer: 'bride', paid: false }, { item: 'n3', payment: 'p3' }, T)
     expect(h2.payments[0].id).toBe(HOME_COST_PAYMENT)
+  })
+
+  it('+ 추가: 결제일이 없어도 낸 사람·구분·금액이 남고(날짜 미정), 이미 냈으면 오늘 날짜로', () => {
+    const d = doc()
+    const need0 = moneySummary(d, T).need
+    const a = addAreaMoney(d, { area: 'wedding', categoryId: 'c-sdm', name: '테스트', amount: 150_000, payKind: '계약금', date: '', payer: 'groom', paid: false }, { item: 'n1', payment: 'p1' }, T)
+    expect(a.payments).toMatchObject([{ kind: '계약금', amount: 150_000, dueDate: '', paidBy: 'groom', paid: false }])
+    expect(moneySummary(d, T).need - need0).toBe(150_000)
+    const b = addAreaMoney(d, { area: 'wedding', categoryId: 'c-sdm', name: '테스트2', amount: 50_000, payKind: '기타', date: '', payer: 'bride', paid: true }, { item: 'n2', payment: 'p2' }, T)
+    expect(b.payments[0]).toMatchObject({ paid: true, dueDate: T, paidDate: T, paidBy: 'bride' })
+    expect(areaSummary(d, 'wedding', T).paid - areaSummary(doc(), 'wedding', T).paid).toBe(50_000)
   })
 
   it('영역별로 고를 수 있는 대분류 (신혼집 자기부담 대분류는 빠짐)', () => {

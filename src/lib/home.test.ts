@@ -22,21 +22,21 @@ describe('신혼집에 드는 돈: 직접 추가한 항목은 예산의 신혼�
     expect(jan.spend.some((e) => e.type === 'payment' && e.item.id === 'i-test-cost' && e.payment.amount === 350_000)).toBe(true)
   })
 
-  it('결제일이 없으면 쓸 돈 목록에는 안 나오고 예산에만 들어간다', () => {
+  it('결제일이 없으면 날짜 미정 결제(낸 사람 유지)로 들어가고, 쓸 돈 목록에는 안 나온다', () => {
     const d = createDefaults()
-    addHomeCost(d, { name: '예시 커튼', amount: 120_000 }, 'i-test-c2')
-    expect(d.budget.items.find((i) => i.id === 'i-test-c2')!.payments).toEqual([])
+    addHomeCost(d, { name: '예시 커튼', amount: 120_000, payer: 'bride' }, 'i-test-c2')
+    expect(d.budget.items.find((i) => i.id === 'i-test-c2')!.payments).toMatchObject([{ amount: 120_000, dueDate: '', paid: false, paidBy: 'bride' }])
     expect(['2026-12', '2027-01'].some((m) => monthPlan(d, m, T).spend.some((e) => e.item.id === 'i-test-c2'))).toBe(false)
   })
 
-  it('고치기: 이름·금액·결제일 반영, 결제일을 지우면 결제 일정도 빠짐', () => {
+  it('고치기: 이름·금액·결제일 반영, 결제일을 지우면 날짜 미정 결제로(낸 사람은 남음)', () => {
     const d = createDefaults()
     addHomeCost(d, { name: '예시', amount: 100_000, date: '2027-02-01' }, 'i-x')
     updateHomeCost(d, 'i-x', { name: '예시 바뀜', amount: 150_000, date: '2027-03-01', payer: 'groom' })
     const x = d.budget.items.find((i) => i.id === 'i-x')!
     expect([x.name, x.target, x.payments[0].amount, x.payments[0].dueDate, x.payments[0].paidBy]).toEqual(['예시 바뀜', 150_000, 150_000, '2027-03-01', 'groom'])
     updateHomeCost(d, 'i-x', { name: '예시 바뀜', amount: 150_000 })
-    expect(x.payments).toEqual([])
+    expect(x.payments).toMatchObject([{ amount: 150_000, dueDate: '', paidBy: 'groom' }])
   })
 
   it('지우기는 되돌리기용으로 항목과 자리를 돌려준다', () => {

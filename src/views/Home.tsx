@@ -191,7 +191,7 @@ export function Home({ data, update, toast }: ViewProps) {
       {cost && (
         <EntitySheet<CostForm> asDialog open onOpenChange={(o) => !o && setCost(null)} value={cost} startInEdit view={null}
           title={cost.id ? '신혼집에 드는 돈 고치기' : '신혼집에 드는 돈 추가'} description="신혼집 드는 돈에 들어가요. 결제일을 넣으면 그 달 쓸 돈에 나와요."
-          validate={(d) => [checkText(d.name, { required: true, max: 60, label: '이름' }).error, won(d.amount) <= 0 ? '예상 금액을 넣어 주세요' : undefined].filter((e): e is string => !!e)}
+          validate={(d) => [checkText(d.name, { required: true, max: 60, label: '이름' }).error, won(d.amount) === 0 ? '예상 금액을 넣어 주세요' : undefined].filter((e): e is string => !!e)}
           edit={(d, set, valid) => <>
             <TextInput label="이름" required max={60} placeholder="예: 입주 청소" value={d.name} onChange={(v) => set((x) => ({ ...x, name: v }))} />
             <MoneyInput label="예상 금액" value={d.amount} onChange={(v) => set((x) => ({ ...x, amount: v }))} onValidity={valid('a')} />
