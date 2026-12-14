@@ -12,6 +12,7 @@ import { createDefaults } from '../src/lib/defaults'
 import { budgetTotals } from '../src/lib/finance/budget'
 import { fundsBreakdown, preGiftBasis, toPayBreakdown } from '../src/lib/finance/breakdown'
 import { moneySummary, total } from '../src/lib/finance/people'
+import { AREAS, areaSummary } from '../src/lib/areas'
 import { guestExtra } from '../src/lib/guests'
 import { cashFlow } from '../src/lib/finance/cashflow'
 import { giftSummary, repaymentCapacity, securedTimeline } from '../src/lib/finance/funds'
@@ -99,6 +100,15 @@ describe.skipIf(!file || !ex)('오너 표 재현 (SEED_FILE · 기대값도 리�
       spent: s.spent, need: s.need, collected: s.collected, homeCash: s.homeCash, gift: s.gift, moreTotal: s.moreTotal,
       monthsLeft: s.monthsLeft, monthly: s.monthly, shortage: s.shortage && [s.shortage.month, s.shortage.amount],
     }).toEqual(E.terms)
+  })
+
+  it('메뉴 4개 개편: 세 영역 카드(결혼식·신혼여행·신혼집) 드는 돈 합 = 총 필요한 돈, 낸 돈 합 = 지금까지 쓴 돈', () => {
+    const d = load()
+    const s = moneySummary(d, E.today)
+    const a = AREAS.map((k) => areaSummary(d, k, E.today))
+    expect(a.reduce((t, x) => t + x.need, 0)).toBe(s.need)
+    expect(a.reduce((t, x) => t + x.paid, 0)).toBe(total(s.spent))
+    expect(s.need).toBe(E.guests.need)
   })
 
   it('하객 추가분: 계약서는 그대로, 차이만 따로 → 총 필요한 돈·더 모을 돈·매달', () => {

@@ -13,10 +13,11 @@ import { fmtWon, isBlank } from '../lib/money'
 import { daysBetween, todayStr } from '../lib/months'
 import { chosenCandidate, tripDateIssues, tripNights } from '../lib/trip'
 import type { TripCandidate } from '../lib/types'
+import { AreaMoney, AreaTasks } from '../components/AreaSections'
 import type { ViewProps } from './types'
 
-/** 신혼여행: 1 여행지 후보 → 2 언제까지 정할지 → 3 출발일 → 4 준비할 것 */
-export function Honeymoon({ data, update }: ViewProps) {
+/** 신혼여행 준비: 할 일 → 드는 돈 → 여행지 후보 → 언제까지 정할지 → 출발일 → 준비할 것 */
+export function Honeymoon({ data, update, toast }: ViewProps) {
   const [cand, setCand] = useState<TripCandidate | null>(null)
   const t = data.trip
   const chosen = chosenCandidate(t)
@@ -30,13 +31,16 @@ export function Honeymoon({ data, update }: ViewProps) {
 
   return (
     <>
-      {/* 1. 여행지 후보 */}
+      <AreaTasks data={data} update={update} toast={toast} area="trip" />
+      <AreaMoney data={data} update={update} toast={toast} area="trip" />
+
+      {/* 여행지 후보 */}
       <Card className="gap-2 p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-lg font-bold">1. 여행지 후보</h3>
+          <h3 className="text-lg font-bold">여행지 후보</h3>
           <Button variant="outline" size="sm" onClick={() => setCand(blankCandidate())}><Plus className="size-4" />후보 추가</Button>
         </div>
-        <p className="text-sm text-muted-foreground">예산의 신혼여행 <b className="num text-foreground">{fmtWon(budget)}</b> · 후보를 정하면 그 예상 금액이 예산이 돼요.</p>
+        <p className="text-sm text-muted-foreground">신혼여행 예산 <b className="num text-foreground">{fmtWon(budget)}</b> · 후보를 정하면 그 예상 금액이 예산이 돼요.</p>
         {t.candidates.length === 0 ? <p className="rounded-md bg-muted/60 p-4 text-center text-[15px] text-muted-foreground">아직 후보가 없어요. 가고 싶은 곳과 예상 금액을 추가해 비교해 보세요.</p> : (
           <ul className="divide-y">
             {t.candidates.map((c) => {
@@ -59,7 +63,7 @@ export function Honeymoon({ data, update }: ViewProps) {
 
       {/* 2. 언제까지 정해야 하나 */}
       <Card className="gap-2 p-4 sm:p-5">
-        <h3 className="text-lg font-bold">2. 언제까지 정해야 하나</h3>
+        <h3 className="text-lg font-bold">언제까지 정해야 하나</h3>
         <div className="grid items-end gap-3 sm:grid-cols-[minmax(0,18rem)_1fr]">
           <DateInput label="여행지 정할 마감일" value={t.decideBy ?? ''} onChange={(v) => setTrip((x) => { x.decideBy = v })} />
           <p className="pb-2 text-[15px]">
@@ -73,7 +77,7 @@ export function Honeymoon({ data, update }: ViewProps) {
 
       {/* 3. 출발일 */}
       <Card className="gap-2 p-4 sm:p-5">
-        <h3 className="text-lg font-bold">3. 출발일</h3>
+        <h3 className="text-lg font-bold">출발일</h3>
         <div className="grid gap-4 sm:grid-cols-2">
           <DateInput label="출발일" value={t.departDate} onChange={(v) => setTrip((x) => { x.departDate = v })} warning={iss.departDate?.warning} />
           <div>
@@ -87,7 +91,7 @@ export function Honeymoon({ data, update }: ViewProps) {
       {/* 4. 준비할 것 */}
       <Card className="gap-1 p-4 sm:p-5">
         <div className="flex items-baseline justify-between gap-2">
-          <h3 className="text-lg font-bold">4. 준비할 것</h3>
+          <h3 className="text-lg font-bold">준비할 것</h3>
           <span className="num text-sm text-muted-foreground">{done} / {data.tripTasks.length}</span>
         </div>
         <Checklist items={data.tripTasks} withNotes addLabel="준비할 것 추가"

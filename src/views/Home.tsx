@@ -5,22 +5,20 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Checklist } from '../components/Checklist'
-import { EntitySheet, ListRow } from '../components/EntitySheet'
+import { EntitySheet } from '../components/EntitySheet'
 import { DateInput, MoneyInput, SelectBox, TextInput } from '../components/form'
-import { ItemSheetById } from '../components/ItemSheet'
 import { PayerPicker } from '../components/PayerPicker'
 import { Pill } from '../components/status'
 import { formatKoDate } from '../lib/dates'
 import { itemAmounts } from '../lib/finance/budget'
 import { uid } from '../lib/format'
-import { addCheckGroup, addHomeCost, HOME_COST_PAYMENT, HOME_ITEM, homeCheckGroups, homeItem, homePlan, LOAN_STEPS, loanStep, removeCheckGroup, removeHomeCost, renameCheckGroup, syncHomeItem, updateHomeCost } from '../lib/home'
+import { addCheckGroup, addHomeCost, HOME_COST_PAYMENT, homeCheckGroups, homeItem, homePlan, LOAN_STEPS, loanStep, removeCheckGroup, removeHomeCost, renameCheckGroup, syncHomeItem, updateHomeCost } from '../lib/home'
 import { fmtWon, isBlank, won } from '../lib/money'
 import { checkText } from '../lib/validate'
 import type { BudgetItem, HomeCheck, HomeFund, Payer, WonOrBlank } from '../lib/types'
+import { AreaMoney, AreaTasks } from '../components/AreaSections'
 import type { ViewProps } from './types'
 
-/** 신혼집 관련 소비성 지출이 있는 예산 항목 */
-const RELATED_ITEMS = ['i-broker', 'i-moving', 'i-move-etc', 'i-reserve-loan']
 interface CostForm { id: string; name: string; amount: WonOrBlank; payer: Payer; date: string }
 const costDraft = (i: BudgetItem) => {
   const p = i.payments.find((x) => x.id === HOME_COST_PAYMENT)
@@ -28,14 +26,12 @@ const costDraft = (i: BudgetItem) => {
 }
 const HOLDER: Record<string, string> = { groom: '신랑', bride: '신부', both: '두 사람이 같이' }
 
-/** 신혼집: 보증금(자기부담 + 대출) · 주소·입주·계약금·잔금 · 신혼집에 드는 돈(직접 추가) · 체크리스트 묶음(직접 추가) */
-export function Home({ data, update, toast }: ViewProps & { goView?: (v: 'wedding') => void }) {
+/** 신혼집 준비: 할 일 · 드는 돈 · 보증금(자기부담 + 대출) · 주소·입주·계약금·잔금 · 신혼집에 드는 돈(직접 추가) · 체크리스트 묶음(직접 추가) */
+export function Home({ data, update, toast }: ViewProps) {
   const [edit, setEdit] = useState(false)
-  const [openItem, setOpenItem] = useState<string | null>(null)
   const h = data.homeFund
   const p = homePlan(h)
   const house = homeItem(data)
-  const related = data.budget.items.filter((i) => (RELATED_ITEMS.includes(i.id) || i.categoryId === 'c-move') && i.id !== HOME_ITEM)
   const loanStatus = loanStep(h.loanStatus)
   const loanOk = ['승인', '실행', '실행 완료'].includes(loanStatus)
 
@@ -67,7 +63,12 @@ export function Home({ data, update, toast }: ViewProps & { goView?: (v: 'weddin
 
   return (
     <>
-      {/* 1. 보증금 = 자기부담 + 대출 */}
+      {/* 할 일(이사 분류) → 드는 돈(보증금 자기부담·이사·가구 등) → 보증금 · 계약·입주 · 체크리스트 */}
+      <AreaTasks data={data} update={update} toast={toast} area="home" />
+      <AreaMoney data={data} update={update} toast={toast} area="home"
+        onOpenItem={(i) => { if (i.linked === 'homeOwnShare') { setEdit(true); return true } if (i.homeCost) { setCost({ id: i.id, ...costDraft(i) }); return true } return false }} />
+
+      {/* 보증금 = 자기부담 + 대출 */}
       <Card className="gap-3 p-4 sm:p-5">
         <div className="flex items-start justify-between gap-2">
           <div>
@@ -93,13 +94,13 @@ export function Home({ data, update, toast }: ViewProps & { goView?: (v: 'weddin
         {p.short > 0 && (
           <p className="flex items-start gap-1.5 rounded-md bg-warning-soft px-3 py-2 text-sm font-medium text-warning">
             <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
-            <span>보증금보다 <b className="num">{fmtWon(p.short)}</b> 모자라요. 예산의 신혼집 항목에 더해 ‘더 모을 돈’에 들어가요.</span>
+            <span>보증금보다 <b className="num">{fmtWon(p.short)}</b> 모자라요. 신혼집 드는 돈에 더해 ‘더 모을 돈’에 들어가요.</span>
           </p>
         )}
-        <p className="text-[13px] text-muted-foreground">자기부담 {fmtWon(p.need)}은 예산(총 필요한 돈)에 들어가요. 대출은 넣지 않아요.{p.ready && ' 이미 가진 돈이라 더 모을 돈은 늘지 않아요.'}</p>
+        <p className="text-[13px] text-muted-foreground">자기부담 {fmtWon(p.need)}은 드는 돈(총 필요한 돈)에 들어가요. 대출은 넣지 않아요.{p.ready && ' 이미 가진 돈이라 더 모을 돈은 늘지 않아요.'}</p>
       </Card>
 
-      {/* 2. 주소·입주·계약금·잔금 */}
+      {/* 주소·입주·계약금·잔금 */}
       <Card className="gap-1 p-4 sm:p-5">
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-lg font-bold">계약·입주</h3>
@@ -127,25 +128,7 @@ export function Home({ data, update, toast }: ViewProps & { goView?: (v: 'weddin
         )}
       </Card>
 
-      {/* 3. 신혼집에 드는 돈 (예산에 포함) — 직접 추가·고치기·지우기 */}
-      <Card className="gap-1 p-4 sm:p-5">
-        <h3 className="text-lg font-bold">신혼집에 드는 돈 <span className="text-sm font-normal text-muted-foreground">(예산에 포함)</span></h3>
-        <div className="divide-y">
-          {related.map((i) => {
-            const a = itemAmounts(i)
-            const due = i.payments.find((x) => !x.paid && x.dueDate)?.dueDate
-            return <ListRow key={i.id} onOpen={() => (i.homeCost ? setCost({ id: i.id, ...costDraft(i) }) : setOpenItem(i.id))} title={i.name}
-              meta={<span>{a.paid ? `쓴 돈 ${fmtWon(a.paid)}` : due ? `${formatKoDate(due, { year: false })}에 낼 예정` : '아직 안 냈어요'}</span>}
-              right={<b className="text-base">{a.base ? fmtWon(a.base) : '—'}</b>} />
-          })}
-        </div>
-        <button type="button" onClick={() => setCost({ id: '', name: '', amount: '', payer: 'both', date: '' })}
-          className="flex min-h-11 w-full items-center gap-2 px-2 text-left text-[15px] font-semibold text-primary hover:bg-muted/50">
-          <Plus className="size-4" aria-hidden />항목 추가
-        </button>
-      </Card>
-
-      {/* 4. 체크리스트 묶음 (기본 3개 + 직접 만든 묶음) */}
+      {/* 체크리스트 묶음 (기본 3개 + 직접 만든 묶음) */}
       {groups.map((g) => {
         const list = data.homeChecks.filter((x) => x.stage === g.id)
         return (
@@ -196,19 +179,18 @@ export function Home({ data, update, toast }: ViewProps & { goView?: (v: 'weddin
               <MoneyInput label="잔금" placeholder={`비우면 ${fmtWon(Math.max(0, dp.deposit - dp.contract))}`} value={d.balanceAmount ?? ''} onChange={(v) => set((x) => ({ ...x, balanceAmount: v }))} onValidity={valid('ba')} />
               <DateInput label="잔금일" value={d.balanceDate ?? ''} onChange={(v) => set((x) => ({ ...x, balanceDate: v }))} />
             </div>
-            {dp.short > 0 && <p className="text-sm font-medium text-warning">보증금 − 대출 − 자기부담 = {fmtWon(dp.short)} 모자라요. 이 금액도 예산에 넣어요.</p>}
+            {dp.short > 0 && <p className="text-sm font-medium text-warning">보증금 − 대출 − 자기부담 = {fmtWon(dp.short)} 모자라요. 이 금액도 드는 돈에 넣어요.</p>}
           </>
         }}
         onSave={(d) => {
           const before = homeItem(data) ? itemAmounts(homeItem(data)!).effective : 0
           let after = 0
           update((x) => { x.homeFund = { ...x.homeFund, ...d, movedRows: x.homeFund.movedRows }; syncHomeItem(x); const it = homeItem(x); after = it ? itemAmounts(it).effective : 0 })
-          toast(before !== after ? `저장했어요 · 예산의 신혼집 자기부담 ${fmtWon(before)} → ${fmtWon(after)}` : '저장했어요')
+          toast(before !== after ? `저장했어요 · 드는 돈의 전세 자기부담 ${fmtWon(before)} → ${fmtWon(after)}` : '저장했어요')
         }} />
-      {openItem && <ItemSheetById data={data} update={update} toast={toast} id={openItem} onClose={() => setOpenItem(null)} />}
       {cost && (
         <EntitySheet<CostForm> asDialog open onOpenChange={(o) => !o && setCost(null)} value={cost} startInEdit view={null}
-          title={cost.id ? '신혼집에 드는 돈 고치기' : '신혼집에 드는 돈 추가'} description="예산의 신혼집 대분류 항목으로 들어가요. 결제일을 넣으면 그 달 쓸 돈에 나와요."
+          title={cost.id ? '신혼집에 드는 돈 고치기' : '신혼집에 드는 돈 추가'} description="신혼집 드는 돈에 들어가요. 결제일을 넣으면 그 달 쓸 돈에 나와요."
           validate={(d) => [checkText(d.name, { required: true, max: 60, label: '이름' }).error, won(d.amount) <= 0 ? '예상 금액을 넣어 주세요' : undefined].filter((e): e is string => !!e)}
           edit={(d, set, valid) => <>
             <TextInput label="이름" required max={60} placeholder="예: 입주 청소" value={d.name} onChange={(v) => set((x) => ({ ...x, name: v }))} />
@@ -217,7 +199,7 @@ export function Home({ data, update, toast }: ViewProps & { goView?: (v: 'weddin
             <PayerPicker label="낼 사람 (선택)" value={d.payer} onChange={(v) => set((x) => ({ ...x, payer: v }))} />
           </>}
           onSave={saveCost}
-          onDelete={cost.id ? () => deleteCost(cost.id) : undefined} deleteConfirm={`‘${cost.name}’ 항목을 지워요. 예산에서도 빠져요.`} />
+          onDelete={cost.id ? () => deleteCost(cost.id) : undefined} deleteConfirm={`‘${cost.name}’ 항목을 지워요. 드는 돈에서도 빠져요.`} />
       )}
       {groupEdit && (
         <EntitySheet<{ name: string }> asDialog open onOpenChange={(o) => !o && setGroupEdit(null)} value={{ name: groupEdit.name }} startInEdit view={null}

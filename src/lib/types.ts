@@ -197,4 +197,5 @@ export interface PlannerData {
   homeCheckGroups?: HomeCheckGroup[]
 }
 
-export type ViewKey = 'overview' | 'monthly' | 'wedding' | 'funds' | 'honeymoon' | 'home' | 'vendors'
+/** 화면: 메뉴 4개(대시보드·결혼식 준비·신혼여행 준비·신혼집 준비) + 대시보드에서 여는 돈 자세히 */
+export type ViewKey = 'overview' | 'wedding' | 'honeymoon' | 'home' | 'money'

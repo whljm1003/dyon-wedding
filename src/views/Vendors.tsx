@@ -1,4 +1,3 @@
-import { LINK_LABELS as L } from '../lib/labels'
 import { Check, ExternalLink, Plus, Store } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
@@ -28,7 +27,7 @@ export function Vendors({ data, update, toast, openItem }: ViewProps & { openIte
 
   return (
     <>
-      <Section title="업체 목록" description={`${data.vendors.length}곳 · 눌러서 보고 수정해요`} info={`결제 일정은 ${L.wedding}에서 예산 항목에 업체를 연결해 관리해요.`}
+      <Section title="업체" description={`${data.vendors.length}곳 · 눌러서 보고 수정해요`} info="결제 일정은 ‘드는 돈’ 항목 편집의 ‘업체 연결’에서 이 업체를 골라 관리해요."
         actions={<Button size="sm" onClick={() => setOpen(blankVendor())}><Plus className="size-4" />업체 추가</Button>}>
         {data.vendors.length === 0 ? <EmptyState icon={Store} title="등록된 업체가 없어요">‘업체 추가’로 시작하세요.</EmptyState> : (
           <ShowMore items={data.vendors} limit={8} noun="업체" render={(x) => {

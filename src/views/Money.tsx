@@ -228,7 +228,7 @@ export function Money({ data, update, toast }: ViewProps) {
         </div>
         <SplitLine v={s.spent} />
         <div className="divide-y">
-          {paid.length === 0 && <EmptyState title="아직 쓴 돈이 없어요">예산에서 결제를 ‘냈어요’로 표시하면 여기에 쌓여요.</EmptyState>}
+          {paid.length === 0 && <EmptyState title="아직 쓴 돈이 없어요">드는 돈에서 결제를 ‘냈어요’로 표시하면 여기에 쌓여요.</EmptyState>}
           {paid.map(({ item, payment, date }) => (
             <ListRow key={payment.id} onOpen={() => setOpenItem(item.id)} title={`${item.name} ${payment.kind}`}
               meta={<><span>{date ? formatKoDate(date) : '날짜 기록 없음'}</span><span>· {catName(item.categoryId)}</span><Pill tone={payment.paidBy === 'groom' ? 'info' : payment.paidBy === 'bride' ? 'primary' : 'neutral'}>{PAYER_LABEL[payment.paidBy ?? 'both']}</Pill></>}

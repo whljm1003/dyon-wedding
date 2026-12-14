@@ -204,8 +204,11 @@ for (const w of WIDTHS) {
     catch { report.push({ width: w, where: sel, type: '열기 실패', detail: '클릭할 수 없음(다른 요소가 가림)' }); total++; return false }
   }
 
-  // 메뉴: 누른 메뉴와 열린 화면이 같은지 (사이드바 / 휴대폰 아래 탭·더보기)
-  for (const [key, hash] of [['overview', '#overview'], ['monthly', '#monthly'], ['wedding', '#budget'], ['funds', '#funds'], ['honeymoon', '#honeymoon'], ['home', '#home'], ['vendors', '#vendors']]) {
+  // 메뉴 4개: 누른 메뉴와 열린 화면(주소·제목·강조된 메뉴)이 같은지 (사이드바 / 휴대폰 아래 탭)
+  const MENU = [['overview', '#overview', '오늘의 준비 현황'], ['wedding', '#wedding', '결혼식 준비'], ['honeymoon', '#honeymoon', '신혼여행 준비'], ['home', '#home', '신혼집 준비']]
+  const navCount = await page.locator('nav button[data-view]:visible').count()
+  if (navCount !== MENU.length) { report.push({ width: w, where: '메뉴', type: '메뉴 개수 틀림', detail: `${MENU.length}개 기대, ${navCount}개` }); total++ }
+  for (const [key, hash, title] of MENU) {
     await closeAll()
     const side = page.locator(`aside nav button[data-view=${key}]`)
     const tab = page.locator(`nav button[data-view=${key}]:visible`)
@@ -213,36 +216,30 @@ for (const w of WIDTHS) {
     try {
       if (await side.isVisible()) { await side.click(); ok = true }
       else if (await tab.count()) { await tab.first().click(); ok = true }
-      else if (await clickFirst('button[aria-label="더보기 메뉴"]:visible')) { await page.locator(`[role=menuitem][data-view=${key}]`).click(); ok = true }
     } catch { ok = false }
     await page.waitForTimeout(400)
-    const got = await page.evaluate(() => location.hash)
-    if (!ok || got !== hash) { report.push({ width: w, where: `메뉴 ${key}`, type: '메뉴 이동 틀림', detail: `${hash} 기대, ${got}` }); total++ }
+    const [got, h2, cur] = await page.evaluate(() => [location.hash, document.querySelector('main h2')?.textContent ?? '', [...document.querySelectorAll('nav button[aria-current=page]')].filter((b) => b.offsetParent).map((b) => b.dataset.view)])
+    if (!ok || got !== hash || h2 !== title || cur.length !== 1 || cur[0] !== key) { report.push({ width: w, where: `메뉴 ${key}`, type: '메뉴 이동 틀림', detail: `${hash}·${title} 기대, ${got}·${h2}·강조 ${cur.join(',')}` }); total++ }
   }
-  for (const h of ['overview', 'monthly', 'budget', 'funds', 'honeymoon', 'home', 'vendors']) {
+  // 예전 주소는 맞는 화면으로
+  for (const [old, want] of [['#monthly', '#overview'], ['#budget', '#wedding'], ['#vendors', '#wedding'], ['#funds', '#money'], ['#money-fund', '#money']]) {
+    await go(old)
+    const got = await page.evaluate(() => location.hash)
+    if (got !== want) { report.push({ width: w, where: `예전 주소 ${old}`, type: '예전 주소 이동 틀림', detail: `${want} 기대, ${got}` }); total++ }
+  }
+  for (const h of ['overview', 'wedding', 'honeymoon', 'home', 'money']) {
     await go(h)
     await check(h)
     const [ph, vh] = await page.evaluate(() => [document.documentElement.scrollHeight, window.innerHeight])
     heights.push({ width: w, where: h, height: ph, screens: +(ph / vh).toFixed(1) })
     if (ph > vh * MAX_SCREENS) warnings.push({ width: w, where: h, type: '긴 화면', detail: `${ph}px = 화면 ${(ph / vh).toFixed(1)}배 (기준 ${MAX_SCREENS}배)` })
   }
-  // 월별 달력 보기
-  await go('monthly')
-  // 체크리스트: 찾기·분류 펼침, 밀린 일 고르기 모드, 묶음 '추가' 시트
-  if (await clickFirst('main button[aria-label="찾기·분류"]')) { await check('체크리스트 찾기'); await clickFirst('main button[aria-label="찾기·분류"]') }
+  // 영역 할 일: 밀린 일 고르기 모드, '추가' 모달(분류 미리 선택)
+  await go('wedding')
   if (await clickFirst('main button:has-text("골라서 안 해도 됨")')) { await check('밀린 일 고르기'); await clickFirst('main button:has-text("취소")') }
-  if (await clickFirst('main button:has-text("할 일 추가")')) { await check('체크리스트 추가', 'dialog'); await escClean('체크리스트 추가 닫기') }
-  // 체크리스트 머리 '📅 2026년 12월' → 앱 공통 달력(날짜 격자 · 달 격자) 열림·잘림
-  if (await clickFirst('main button[data-header-calendar]')) {
-    await checkDatePicker('체크리스트 머리 달력')
-    if (await clickFirst('[data-date-picker-head] button[aria-expanded]')) {
-      if (!(await page.locator('[data-date-picker] [data-month]').count())) { report.push({ width: w, where: '체크리스트 머리 달력', type: '열기 실패', detail: '달 격자가 없음' }); total++ }
-      await checkDatePicker('체크리스트 머리 달력(달 격자)')
-    }
-    await esc()
-  }
+  if (await clickFirst('main [data-slot=card]:has(h3:has-text("할 일")) button:has-text("추가")')) { await check('할 일 추가', 'dialog'); await escClean('할 일 추가 닫기') }
   // 할 일 상세 → 편집 → 날짜 선택기
-  await go('monthly')
+  await go('wedding')
   if (await clickFirst('main [data-slot=card] li button.flex-1')) {
     await check('할 일 시트', 'sheet')
     if (await clickFirst('[data-slot=sheet-content] button:has-text("편집")')) {
@@ -253,43 +250,54 @@ for (const w of WIDTHS) {
     }
     await esc()
   }
-  // 예산: 대분류 줄 → 세부 항목 시트 → 항목 시트 → 편집
-  await go('budget')
-  if (await clickFirst('main button:has-text("스드메 및 웨딩 부대비용")')) {
-    await check('대분류 세부 시트', 'sheet')
-    if (await clickFirst('[data-slot=sheet-content] button.flex.min-h-14')) {
-      await check('예산 항목 시트', 'sheet')
-      if (await clickFirst('[data-slot=sheet-content] button:has-text("편집")')) {
-        await check('예산 항목 편집', 'sheet')
-        // 금액 칸을 누르면 아래에 단위 버튼(+천·+만·+억)이 나온다
-        const money = page.locator('[data-slot=sheet-content] input.num[inputmode=text]').first()
-        if (await money.count()) { await money.focus(); await page.waitForTimeout(300); await check('금액 칸 단위 버튼', 'sheet') }
-        await escClean('예산 항목 편집 닫기')
-      }
+  // 결혼식 드는 돈: 줄 → 항목 시트 → 편집, '예산 보기' → 대분류 시트, '추가' 모달
+  await go('wedding')
+  if (await clickFirst('main button:has-text("스드메 패키지")')) {
+    await check('드는 돈 항목 시트', 'sheet')
+    if (await clickFirst('[data-slot=sheet-content] button:has-text("편집")')) {
+      await check('드는 돈 항목 편집', 'sheet')
+      const money = page.locator('[data-slot=sheet-content] input.num[inputmode=text]').first()
+      if (await money.count()) { await money.focus(); await page.waitForTimeout(300); await check('금액 칸 단위 버튼', 'sheet') }
+      await escClean('드는 돈 항목 편집 닫기')
     }
     await closeAll()
   }
+  await go('wedding')
+  if (await clickFirst('main button:has-text("예산 보기")')) { await check('대분류 세부 시트', 'sheet'); await closeAll() }
+  await go('wedding')
+  if (await clickFirst('main [data-slot=card]:has(h3:has-text("드는 돈")) button:has-text("추가")')) { await check('드는 돈 추가', 'dialog'); await escClean('드는 돈 추가 닫기') }
   // 결제 추가 모달(낸 사람 고르기 포함)의 '결제 예정일' → 6주짜리 달로 넘겨도 달력 전체가 화면 안
-  await go('budget')
-  if (await clickFirst('main button:has-text("결혼식 본식")')) {
-    if (await clickFirst('[data-slot=sheet-content] button.flex.min-h-14')) {
-      if (await clickFirst('[role=dialog] button:has-text("결제 추가")')) {
-        await check('결제 추가 모달', 'dialog')
-        if (await clickFirst('[data-slot=dialog-content] button[aria-label="결제 예정일"]')) {
-          await clickFirst('[data-date-picker-head] button[aria-expanded]')
-          await clickFirst('[data-date-picker] button[aria-label="다음 해"]')
-          await clickFirst('[data-date-picker] [data-month="2027-05"]')
-          await checkDatePicker('날짜 고르기(결제 모달, 6주 달)')
-          await esc()
-        }
+  await go('wedding')
+  if (await clickFirst('main button:has-text("문학의집 야외 결혼식")')) {
+    if (await clickFirst('[role=dialog] button:has-text("결제 추가")')) {
+      await check('결제 추가 모달', 'dialog')
+      if (await clickFirst('[data-slot=dialog-content] button[aria-label="결제 예정일"]')) {
+        await clickFirst('[data-date-picker-head] button[aria-expanded]')
+        await clickFirst('[data-date-picker] button[aria-label="다음 해"]')
+        await clickFirst('[data-date-picker] [data-month="2027-05"]')
+        await checkDatePicker('날짜 고르기(결제 모달, 6주 달)')
+        await esc()
       }
     }
     await closeAll()
   }
-  await go('budget')
+  await go('wedding')
   if (await clickFirst('main button:has-text("예식장 계약서 세부")')) { await check('예식장 계약서 시트', 'sheet'); await closeAll() }
-  // 자금: 저축 칸 기록 모달, 처음 가진 돈·저축 계획·축의금 수정
-  await go('funds')
+  // 대시보드 모은 돈 → 돈 자세히
+  await go('overview')
+  if (await clickFirst('main button[data-money-detail]')) {
+    const got = await page.evaluate(() => location.hash)
+    if (got !== '#money') { report.push({ width: w, where: '모은 돈 카드', type: '열기 실패', detail: `#money 기대, ${got}` }); total++ }
+  }
+  // 대시보드 영역 카드 → 그 영역
+  for (const [area, hash] of [['wedding', '#wedding'], ['trip', '#honeymoon'], ['home', '#home']]) {
+    await go('overview')
+    await clickFirst(`main button[data-area=${area}]`)
+    const got = await page.evaluate(() => location.hash)
+    if (got !== hash) { report.push({ width: w, where: `영역 카드 ${area}`, type: '열기 실패', detail: `${hash} 기대, ${got}` }); total++ }
+  }
+  // 돈 자세히: 저축 칸 기록 모달, 처음 가진 돈·저축 계획·축의금 수정
+  await go('money')
   if (await clickFirst('main table button')) { await check('저축 칸 기록', 'dialog'); await escClean('저축 칸 닫기') }
   for (const t of ['처음 가진 돈 수정', '저축 계획 수정']) {
     if (await clickFirst(`main button:has-text("${t}")`)) {
@@ -298,7 +306,7 @@ for (const w of WIDTHS) {
       await escClean(`${t} 닫기`)
     }
   }
-  if (await clickFirst('button[aria-label="자금 도구"]')) {
+  if (await clickFirst('button[aria-label="돈 자세히 도구"]')) {
     if (await clickFirst('[role=menuitem]:has-text("대출·월별 흐름·시뮬레이션")')) await check('대출·월별 흐름·시뮬레이션', 'sheet')
     await closeAll()
   }
@@ -314,16 +322,19 @@ for (const w of WIDTHS) {
   if (await clickFirst('main button:has-text("후보 추가")')) { await check('여행지 후보 추가', 'dialog'); await escClean('후보 추가 닫기') }
   await go('home')
   if (await clickFirst('main button:has-text("수정")')) { await check('신혼집 정보 수정', 'sheet'); await escClean('신혼집 정보 닫기') }
-  // 업체 상세
-  await go('vendors')
-  if (await clickFirst('main [data-slot=card] button.flex.min-h-14')) { await check('업체 시트', 'sheet'); await esc() }
-  // 앱 메뉴: 휴대폰은 하단 '더보기', PC는 사이드바 아래 한 곳
-  if (await clickFirst('button[aria-label="더보기 메뉴"]:visible')) { await check('더보기 메뉴', 'popover'); await esc() }
+  await go('home')
+  if (await clickFirst('main [data-slot=card]:has(h3:has-text("드는 돈")) button:has-text("추가")')) { await check('신혼집 드는 돈 추가', 'dialog'); await escClean('신혼집 드는 돈 추가 닫기') }
+  await go('honeymoon')
+  if (await clickFirst('main [data-slot=card]:has(h3:has-text("드는 돈")) button:has-text("추가")')) { await check('신혼여행 드는 돈 추가', 'dialog'); await escClean('신혼여행 드는 돈 추가 닫기') }
+  // 업체 상세 (결혼식 준비 안)
+  await go('wedding')
+  if (await clickFirst('main [data-slot=card] button.flex.min-h-14:has-text("IMHS")')) { await check('업체 시트', 'sheet'); await esc() }
+  // 앱 메뉴: 휴대폰은 위 머리, PC는 사이드바 아래 한 곳
   if (await clickFirst('button[aria-label="앱 메뉴"]:visible')) { await check('앱 메뉴', 'popover'); await esc() }
   // 예산 도구 → 초기값 가져오기·이전 예산표 시트
   for (const t of ['초기값 가져오기', '이전 예산표 보기']) {
-    await go('budget')
-    if (await clickFirst('button[aria-label="예산 도구"]')) {
+    await go('wedding')
+    if (await clickFirst('button[aria-label="결혼식 준비 도구"]')) {
       if (await clickFirst(`[role=menuitem]:has-text("${t}")`)) await check(t, 'sheet')
       await closeAll()
     }
