@@ -6,7 +6,8 @@ import { checkText } from '../lib/validate'
 import type { PlannerData, Task } from '../lib/types'
 import { DetailList, EntitySheet } from './EntitySheet'
 import { DateInput, MonthSelect, SelectBox, TextInput } from './form'
-import { Pill, PriorityPill } from './status'
+import { Pill } from './status'
+import { PriorityBadge } from './TaskBadges'
 import { Button } from '@/components/ui/button'
 import { Check } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -44,7 +45,7 @@ export function TaskSheet({ task, open, onOpenChange, update, onCreate, onSkip }
     <EntitySheet<Task>
       open={open} onOpenChange={onOpenChange} value={task} startInEdit={isNew}
       title={isNew ? (task.kind === '정할 일' ? '정할 일 추가' : '할 일 추가') : task.name}
-      badges={isNew ? undefined : <>{task.status === '완료' && <Pill tone="success">끝남</Pill>}{task.status === '해당 없음' && <Pill tone="neutral">안 해도 됨</Pill>}{task.priority === '최우선' && <PriorityPill priority={task.priority} />}</>}
+      badges={isNew ? undefined : <>{task.status === '완료' && <Pill tone="success">끝남</Pill>}{task.status === '해당 없음' && <Pill tone="neutral">안 해도 됨</Pill>}<PriorityBadge priority={task.priority} /></>}
       view={
         <DetailList rows={[
           ['종류', task.kind ?? '할 일'],

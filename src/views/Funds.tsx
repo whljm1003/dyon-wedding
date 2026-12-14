@@ -350,7 +350,7 @@ export function FundsDetail({ data, update, toast }: ViewProps) {
         edit={(d, set, valid) => <div className="grid gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
             <MoneyInput label="지금 두 사람이 가진 돈" value={d.startCash} onChange={(v) => set((x) => ({ ...x, startCash: v }))} onValidity={valid('c')} />
-            <p className="mt-1 flex items-center gap-0.5 text-[13px] text-muted-foreground">결제를 ‘냈어요’로 기록하면 자동으로 빠져요<InfoTip className="-my-1" label="가진 돈 자동 조정 설명">가진 돈 기준 달 안이나 그 전에 낸 결제는 그만큼 가진 돈에서 빼요(다시 안 냄으로 바꾸거나 지우면 더해요). 기준 달 이후에 낸 결제는 월별 자금 흐름에서 빼므로 가진 돈은 그대로예요. 직접 고친 가진 돈은 건드리지 않아요.</InfoTip></p>
+            <p className="mt-1 flex items-center gap-0.5 text-[13px] text-muted-foreground">결제를 ‘냈어요’로 기록하면 자동으로 빠져요<InfoTip className="-my-1" label="가진 돈 자동 조정 설명">가진 돈 기준 달 안이나 그 전에 낸 결제는 그만큼 가진 돈에서 빼요(다시 안 냄으로 바꾸거나 삭제하면 더해요). 기준 달 이후에 낸 결제는 월별 자금 흐름에서 빼므로 가진 돈은 그대로예요. 직접 수정한 가진 돈은 건드리지 않아요.</InfoTip></p>
           </div>
           <MonthSelect label="가진 돈 기준 달" value={d.startMonth} onChange={(v) => set((x) => ({ ...x, startMonth: v }))} />
           <MonthSelect label="저축 시작월" value={d.savingStart} onChange={(v) => set((x) => ({ ...x, savingStart: v }))} />
@@ -419,7 +419,7 @@ export function FundsDetail({ data, update, toast }: ViewProps) {
               <div key={r.id} className="grid grid-cols-2 gap-3 rounded-xl border p-3">
                 <DateInput label="날짜" value={r.date} onChange={(v) => set((x) => ({ ...x, repayments: x.repayments.map((q, j) => (j === i ? { ...q, date: v } : q)) }))} />
                 <MoneyInput label="금액" value={r.amount} onValidity={valid(`r${i}`)} onChange={(v) => set((x) => ({ ...x, repayments: x.repayments.map((q, j) => (j === i ? { ...q, amount: v } : q)) }))} />
-                <Button type="button" variant="ghost" className="col-span-2 justify-self-end text-muted-foreground hover:text-destructive" onClick={() => set((x) => ({ ...x, repayments: x.repayments.filter((_, j) => j !== i) }))}><Trash2 className="size-4" />이 기록 빼기</Button>
+                <Button type="button" variant="ghost" className="col-span-2 justify-self-end text-muted-foreground hover:text-destructive" onClick={() => set((x) => ({ ...x, repayments: x.repayments.filter((_, j) => j !== i) }))}><Trash2 className="size-4" />이 기록 삭제</Button>
               </div>
             ))}
           </>}

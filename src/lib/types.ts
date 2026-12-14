@@ -16,7 +16,13 @@ export type HomeTopic = 'contract' | 'loan' | 'furniture' | 'move'
 export interface WeddingItem { id: string; name: string; budget: Num; quote: Num; deposit: Num; balance: Num; due: string; status: string; notes: string }
 export interface VenueItem { id: string; name: string; unit: Num; qty: Num; amount: Num; status: string; notes: string }
 export interface HomeItem { id: string; name: string; budget: Num; actual: Num; due: string; status: string; notes: string }
-export interface Vendor { id: string; category: string; name: string; contact: string; quote: Num; deposit: Num; balance: Num; due: string; status: string; notes: string }
+/** 업체 계약 전 확인 한 항목(새 필드 2026-12-14) */
+export interface VendorCheck { id: string; text: string; done: boolean }
+export interface Vendor {
+  id: string; category: string; name: string; contact: string; quote: Num; deposit: Num; balance: Num; due: string; status: string; notes: string
+  /** 새 선택 필드(2026-12-14): 이 업체의 계약 전 확인. 없으면 틀(예전 '업체 계약 전 확인' 4개)을 미체크로 보여 주고, 처음 바꿀 때 저장 */
+  checklist?: VendorCheck[]
+}
 export interface TripTask { id: string; name: string; notes: string; done: boolean }
 
 // ── 예산·자금 (새 필드) ─────────────────────────────────────────

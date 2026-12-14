@@ -6,7 +6,7 @@ import { Callout } from '../components/common'
 import { DetailList, EntitySheet, ListRow, PanelSheet } from '../components/EntitySheet'
 import { IntInput, MoneyInput, SelectBox, TextInput } from '../components/form'
 import { ItemSheet } from '../components/ItemSheet'
-import { StatusPill } from '../components/status'
+import { StatusPill, statusText } from '../components/status'
 import { STATUSES } from '../lib/defaults'
 import { budgetTotals, itemAmounts } from '../lib/finance/budget'
 import { sum, uid } from '../lib/format'
@@ -15,10 +15,9 @@ import { homeItem } from '../lib/home'
 import { guestExtra } from '../lib/guests'
 import { checkText } from '../lib/validate'
 import type { BudgetCategory, BudgetData, BudgetItem, Num, VenueItem } from '../lib/types'
-import { AreaCost, ChecklistGroups, OpenRow, TaskList } from '../components/AreaSections'
+import { AreaCost, OpenRow, TaskList } from '../components/AreaSections'
 import { Vendors } from './Vendors'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Checklist } from '../components/Checklist'
 import type { ViewProps } from './types'
 
 /** 예식장 계약서에서 확인할 것 (예전 대시보드 목록) */
@@ -32,7 +31,7 @@ const CONTRACT_CHECKS = [
 
 const blankVenue = (): VenueItem => ({ id: '', name: '', unit: '', qty: '', amount: '', status: '미확인', notes: '' })
 
-/** 결혼식 준비: 탭 할 일(일정 한 목록 + 업체 계약 전 확인) | 비용(대분류 줄 → 시트) | 업체 */
+/** 결혼식 준비: 탭 할 일(일정 한 목록 + 기간·중요만) | 비용(대분류 줄 → 시트) | 업체(업체마다 계약 전 확인은 업체 시트 안) */
 export function Wedding({ data, update, toast, openSeed, tab, setTab, tool, clearTool }: ViewProps & { openSeed: () => void; tab: string; setTab: (t: string) => void; tool?: string | null; clearTool?: () => void }) {
   const [openItem, setOpenItem] = useState<{ id: string; draft?: BudgetItem } | null>(null)
   const [openCat, setOpenCat] = useState<string | null>(null)
@@ -83,18 +82,11 @@ export function Wedding({ data, update, toast, openSeed, tab, setTab, tool, clea
         </TabsList>
         <TabsContent value="todo">
           <TaskList data={data} update={update} toast={toast} area="wedding" />
-          <ChecklistGroups groups={[{
-            key: 'vendor-checks', name: '업체 계약 전 확인', done: data.checks.filter((_, i) => data.checkDone[i]).length, total: data.checks.length,
-            content: <Checklist items={data.checks.map((name, i) => ({ id: String(i), name, done: !!data.checkDone[i] }))} addLabel="확인할 것 추가"
-              onToggle={(id, v) => update((d) => { d.checkDone[Number(id)] = v })}
-              onSave={(r) => update((d) => { d.checks[Number(r.id)] = r.name })}
-              onDelete={(id) => update((d) => { d.checks.splice(Number(id), 1); d.checkDone.splice(Number(id), 1) })}
-              onAdd={(name) => update((d) => { d.checks.push(name); d.checkDone[d.checks.length - 1] = false })} />,
-          }]} />
         </TabsContent>
         <TabsContent value="cost">
+          {/* 예식장 계약서 세부는 합계에 들어가지 않는 내역이라 펼친 목록이 아니라 예식장 항목 시트 안에(두 번 센 것처럼 보이지 않게) */}
           <AreaCost data={data} update={update} toast={toast} area="wedding" onEditBudget={setOpenCat}
-            categoryExtra={(id) => id === 'c-ceremony' ? <div className="border-t"><OpenRow title={`예식장 계약서 세부 ${data.venue.length}개`} value={fmtWon(venueSum)} onClick={() => setVenueList(true)} /></div> : null} />
+            itemExtra={(id, close) => id === 'i-venue' ? <div data-venue-detail="" className="border-y"><OpenRow title={`계약서 세부 ${data.venue.length}개`} sub="본식 금액의 내역" value={fmtWon(venueSum)} onClick={() => { close(); setVenueList(true) }} /></div> : null} />
         </TabsContent>
         <TabsContent value="vendors">
           <Vendors data={data} update={update} toast={toast} openItem={(id) => setOpenItem({ id })} />
@@ -169,7 +161,7 @@ export function Wedding({ data, update, toast, openSeed, tab, setTab, tool, clea
       {venueCur && (
         <EntitySheet<VenueItem> open onOpenChange={(o) => !o && setOpenVenue(null)} value={venueCur} startInEdit={!venueCur.id}
           title={venueCur.id ? venueCur.name : '계약서 항목 추가'} badges={venueCur.id ? <StatusPill status={venueCur.status} /> : undefined}
-          view={<DetailList rows={[['단가', fmtWon(venueCur.unit as Num)], ['수량', venueCur.qty === '' ? '' : `${venueCur.qty}개`], ['금액', isBlank(venueCur.amount) ? '' : fmtWon(venueCur.amount as Num)], ['상태', venueCur.status], ['메모', venueCur.notes]]} />}
+          view={<DetailList rows={[['단가', fmtWon(venueCur.unit as Num)], ['수량', venueCur.qty === '' ? '' : `${venueCur.qty}개`], ['금액', isBlank(venueCur.amount) ? '' : fmtWon(venueCur.amount as Num)], ['상태', statusText(venueCur.status)], ['메모', venueCur.notes]]} />}
           validate={(d) => [checkText(d.name, { required: true, max: 40, label: '항목명' }).error].filter((x): x is string => !!x)}
           edit={(d, set, valid) => {
             // 단가 × 수량 = 금액 자동 계산 (기존 동작 유지)
@@ -181,7 +173,7 @@ export function Wedding({ data, update, toast, openSeed, tab, setTab, tool, clea
                 <IntInput label="수량" unit="개" value={d.qty as number | ''} onChange={(v) => set((x) => calc({ ...x, qty: v }))} />
                 <MoneyInput label="금액" value={d.amount as Num} onChange={(v) => set((x) => ({ ...x, amount: v }))} onValidity={valid('a')} />
               </div>
-              <SelectBox label="상태" value={d.status} onChange={(v) => set((x) => ({ ...x, status: v }))} options={STATUSES} />
+              <SelectBox label="상태" value={d.status} onChange={(v) => set((x) => ({ ...x, status: v }))} options={STATUSES.map((v) => ({ value: v, label: statusText(v) }))} />
               <TextInput label="메모" max={100} value={d.notes} onChange={(v) => set((x) => ({ ...x, notes: v }))} />
             </>
           }}

@@ -224,10 +224,15 @@ const lastDay = (m: string) => new Date(Number(m.slice(0, 4)), Number(m.slice(5,
  * - marks: 그날 무엇이 있으면 작은 점
  * 열 때마다 새로 그려져(팝오버·모달 안) 보던 달이 처음 값으로 돌아간다.
  */
-export function CalendarPanel({ selected, initialMonth, onPick, onClear, from = CAL_FROM, to = CAL_TO, marks }: {
-  selected?: string; initialMonth?: string; onPick: (v: string) => void; onClear?: () => void; from?: string; to?: string; marks?: (date: string) => boolean
+export function CalendarPanel({ selected, initialMonth, onPick, onClear, from = CAL_FROM, to = CAL_TO, marks, range, onRange, footer }: {
+  selected?: string; initialMonth?: string; onPick?: (v: string) => void; onClear?: () => void; from?: string; to?: string; marks?: (date: string) => boolean
+  /** 기간 고르기(mode="range"): 시작일~끝일. 주면 한 날짜 고르기 대신 범위 */
+  range?: { from?: string; to?: string }
+  onRange?: (r: { from?: string; to?: string }) => void
+  /** 아래 줄을 바꿔 넣기(기간 고르기의 '적용' 등) */
+  footer?: ReactNode
 }) {
-  const date = parseYmd(selected ?? '')
+  const date = parseYmd(selected ?? range?.from ?? '')
   const wedding = parseYmd(WEDDING_DATE)!
   const clamp = (d: Date) => { const m = monthOf(ymd(d)); return m < from ? monthDate(from) : m > to ? monthDate(to) : d }
   const [month, setMonth] = useState<Date>(() => clamp(date ?? (initialMonth ? monthDate(initialMonth) : new Date())))
@@ -258,7 +263,16 @@ export function CalendarPanel({ selected, initialMonth, onPick, onClear, from = 
       {pickMonth ? (
         <MonthGrid value={ym} from={from} to={to} onPick={(m) => { setMonth(monthDate(m)); setPickMonth(false) }} />
       ) : (
-        <Calendar mode="single" selected={date} month={month} onMonthChange={setMonth} onSelect={(d) => d && onPick(ymd(d))}
+        onRange ? (
+        <Calendar mode="range" selected={{ from: parseYmd(range?.from ?? '') ?? undefined, to: parseYmd(range?.to ?? '') ?? undefined }} month={month} onMonthChange={setMonth}
+          onSelect={(r) => onRange({ from: r?.from ? ymd(r.from) : undefined, to: r?.to ? ymd(r.to) : undefined })}
+          startMonth={monthDate(from)} endMonth={monthDate(to)} fixedWeeks hideNavigation
+          disabled={[{ before: monthDate(from) }, { after: lastDay(to) }]}
+          classNames={{ month_caption: 'hidden', root: 'w-full', months: 'relative flex w-full flex-col', month: 'flex w-full flex-col gap-2' }}
+          className="w-full p-2 [--cell-size:--spacing(10)]"
+          modifiers={{ wedding }} modifiersClassNames={{ wedding: 'wedding-day' }} />
+        ) :
+        <Calendar mode="single" selected={date} month={month} onMonthChange={setMonth} onSelect={(d) => d && onPick?.(ymd(d))}
           startMonth={monthDate(from)} endMonth={monthDate(to)} fixedWeeks hideNavigation
           disabled={[{ before: monthDate(from) }, { after: lastDay(to) }]}
           classNames={{ month_caption: 'hidden', root: 'w-full', months: 'relative flex w-full flex-col', month: 'flex w-full flex-col gap-2' }}
@@ -266,13 +280,13 @@ export function CalendarPanel({ selected, initialMonth, onPick, onClear, from = 
           modifiers={{ wedding }} modifiersClassNames={{ wedding: 'wedding-day' }}
           components={DayButton ? { DayButton } : undefined} />
       )}
-      <div className="flex items-center justify-between gap-1 border-t p-2">
+      {footer ?? <div className="flex items-center justify-between gap-1 border-t p-2">
         {onClear && <Button type="button" variant="ghost" size="sm" onClick={onClear} disabled={!selected}><Eraser className="size-4" />지우기</Button>}
         <Button type="button" variant="ghost" size="sm" className="text-[13px] text-muted-foreground" disabled={!inRange(WEDDING_DATE)} onClick={() => { setMonth(wedding); setPickMonth(false) }}>
           <Heart className="size-3.5 fill-rose-400 text-rose-400" aria-hidden />결혼식 {wedding.getMonth() + 1}/{wedding.getDate()}
         </Button>
-        <Button type="button" variant="ghost" size="sm" disabled={!inRange(today)} onClick={() => onPick(today)}>오늘</Button>
-      </div>
+        <Button type="button" variant="ghost" size="sm" disabled={!inRange(today)} onClick={() => onPick?.(today)}>오늘</Button>
+      </div>}
     </div>
   )
 }

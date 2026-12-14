@@ -1,7 +1,7 @@
 import { blankPayment } from './budgetMigrate'
 import { itemMoney, total } from './finance/people'
-import { HOME_CATEGORY, HOME_COST_CATEGORY, HOME_COST_PAYMENT, homeItem, homePlan } from './home'
-import { monthOf } from './months'
+import { HOME_CATEGORY, HOME_COST_CATEGORY, HOME_COST_PAYMENT, homeCheckGroups, homeItem, homePlan } from './home'
+import { addMonths, monthOf } from './months'
 import { isClosedTask } from './tasks'
 import type { BudgetCategory, BudgetItem, HomeCheckGroup, HomeTopic, Payer, PaymentKind, PlannerData, Task } from './types'
 
@@ -103,27 +103,21 @@ export function sortTasks(tasks: Task[]): Task[] {
 
 export interface AreaSummary {
   area: Area
-  /** 할 일 진행(오너 결정 2026-12-14): 분류가 맞는 할 일(안 해도 됨 제외) + 그 영역 체크리스트 전부 — 결혼식 업체 계약 전 확인, 신혼여행 준비할 것, 신혼집 체크리스트 */
+  /** 완료한 일(오너 결정 2026-12-14): 할 일(안 해도 됨 제외) + 체크리스트 묶음(하위가 다 체크되면 1개 완료). 신혼여행 '준비할 것'은 할 일 목록이라 센다 */
   done: number
   total: number
   /** 이번 달보다 앞선 달의 안 끝난 할 일 */
   overdue: number
-  /** 비용 = 그 영역 항목의 쓴 돈 + 앞으로 쓸 돈 (세 영역 합 = 총 필요한 돈) */
+  /** 예상 비용 = 그 영역 항목의 쓴 돈 + 앞으로 쓸 돈 (세 영역 합 = 총 필요한 돈) */
   need: number
   /** 낸 돈 = 그 영역의 지금까지 쓴 돈 */
   paid: number
-  /** 낼 돈 = 비용 − 낸 돈 (앞으로 쓸 돈) */
+  /** 남은 결제 = 예상 비용 − 낸 돈 (앞으로 쓸 돈) */
   left: number
 }
 
-/** 영역 체크리스트(완료 여부만): 결혼식 = 업체 계약 전 확인, 신혼여행 = 준비할 것, 신혼집 = 체크리스트 묶음 전부 */
-export function areaChecks(d: Pick<PlannerData, 'tripTasks' | 'homeChecks' | 'checks' | 'checkDone'>, area: Area): { done: boolean }[] {
-  if (area === 'trip') return d.tripTasks
-  if (area === 'home') return d.homeChecks
-  return d.checks.map((_, i) => ({ done: !!d.checkDone[i] }))
-}
-
-export function areaSummary(d: Pick<PlannerData, 'budget' | 'homeFund' | 'tasks' | 'tripTasks' | 'homeChecks' | 'checks' | 'checkDone'>, area: Area, today: string): AreaSummary {
+type GroupData = Pick<PlannerData, 'homeCheckGroups' | 'homeChecks' | 'homeFund' | 'checks' | 'checkDone'>
+export function areaSummary(d: Pick<PlannerData, 'budget' | 'homeFund' | 'tasks' | 'tripTasks'> & Partial<GroupData>, area: Area, today: string): AreaSummary {
   const tm = monthOf(today)
   const house = homeItem(d)
   const holder = homePlan(d.homeFund).holder
@@ -134,15 +128,90 @@ export function areaSummary(d: Pick<PlannerData, 'budget' | 'homeFund' | 'tasks'
     left += total(m.future)
   }
   const tasks = areaTasks(d.tasks, area).filter((t) => t.status !== '해당 없음')
-  const checks = areaChecks(d, area)
+  const trip = area === 'trip' ? d.tripTasks : []
+  const groups = areaCheckGroups(d, area)
   return {
     area,
-    done: tasks.filter((t) => t.status === '완료').length + checks.filter((c) => c.done).length,
-    total: tasks.length + checks.length,
+    done: tasks.filter((t) => t.status === '완료').length + trip.filter((c) => c.done).length + groups.filter(groupDone).length,
+    total: tasks.length + trip.length + groups.length,
     overdue: tasks.filter((t) => isLate(t, today)).length,
     need: paid + left, paid, left,
   }
 }
+
+// ── 체크리스트 묶음 = 하위 체크가 있는 할 일 한 줄(오너 2026-12-14) ──
+export interface CheckGroupRow {
+  /** 'vendor-checks'(결혼식 업체 계약 전 확인) 또는 신혼집 묶음 id */
+  id: string
+  kind: 'vendor' | 'home'
+  name: string
+  done: number
+  total: number
+  /** 목록 순서·기간 필터에 쓰는 날짜: 계약서 쓸 때 = 계약금 날짜, 잔금 치를 때 = 잔금일, 모르면 '' (목록 끝, 기간 '전체'에서만) */
+  date: string
+  topic?: HomeTopic
+  builtin?: boolean
+}
+export const VENDOR_GROUP = 'vendor-checks'
+/** 하위가 하나 이상이고 다 체크되면 완료 */
+export const groupDone = (g: Pick<CheckGroupRow, 'done' | 'total'>) => g.total > 0 && g.done === g.total
+export function homeGroupRows(d: Partial<GroupData>): CheckGroupRow[] {
+  const h = d.homeFund
+  return homeCheckGroups({ homeCheckGroups: d.homeCheckGroups ?? [] }).map((g) => {
+    const list = (d.homeChecks ?? []).filter((x) => x.stage === g.id)
+    const date = g.id === 'contract' ? h?.contractDate ?? '' : g.id === 'balance' ? h?.balanceDate ?? '' : ''
+    return { id: g.id, kind: 'home', name: g.name, done: list.filter((x) => x.done).length, total: list.length, date, topic: homeTopicOfGroup(g), builtin: !!g.builtin }
+  })
+}
+export function vendorGroupRow(d: Partial<GroupData>): CheckGroupRow {
+  const checks = d.checks ?? []
+  return { id: VENDOR_GROUP, kind: 'vendor', name: '업체 계약 전 확인', done: checks.filter((_, i) => d.checkDone?.[i]).length, total: checks.length, date: '' }
+}
+/**
+ * 영역의 체크리스트 묶음(완료한 일에 셈): 신혼집 = 묶음 전부. 결혼식 '업체 계약 전 확인'은 업체마다의 체크리스트로 바뀌어(오너 2026-12-14)
+ * 화면에서 숨기고 세지 않는다(데이터는 그대로). 신혼여행 = 없음
+ */
+export function areaCheckGroups(d: Partial<GroupData>, area: Area): CheckGroupRow[] {
+  return area === 'home' && d.homeFund ? homeGroupRows(d) : []
+}
+
+// ── 할 일 기간 필터(오너 2026-12-14): 전체 / 지난 일 / 이번 달 / 앞으로 3달 / 직접 선택(시작일~끝일) ──
+export type TaskRange = { kind: 'all' } | { kind: 'late' } | { kind: 'range'; from: string; to: string; preset?: 'month' | 'next3' }
+const pad = (n: number) => String(n).padStart(2, '0')
+/** 그 달 마지막 날 YYYY-MM-DD */
+export const monthEnd = (m: string) => `${m}-${pad(new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0).getDate())}`
+/** 이번 달 = 1일~말일, 앞으로 3달 = 이번 달 1일 ~ 두 달 뒤 말일 */
+export function presetRange(preset: 'month' | 'next3', today: string): TaskRange {
+  const m = monthOf(today)
+  return { kind: 'range', from: `${m}-01`, to: monthEnd(addMonths(m, preset === 'month' ? 0 : 2)), preset }
+}
+/** 날짜만 있는 할 일은 그 날이 범위 안, 달만 있는 할 일은 그 달이 범위와 겹치면, 일정 없음은 '전체'에서만 */
+export function inTaskRange(t: { due?: string; month?: string; status?: string }, r: TaskRange, today: string): boolean {
+  if (r.kind === 'all') return true
+  const x = { due: t.due ?? '', month: t.month ?? '', status: t.status ?? '' }
+  if (r.kind === 'late') return isLate(x, today)
+  if (x.due) return x.due >= r.from && x.due <= r.to
+  if (x.month) return `${x.month}-01` <= r.to && monthEnd(x.month) >= r.from
+  return false
+}
+/** 날짜 글씨: 올해면 "12월 1일", 다른 해면 "2027년 2월 28일" (일정 글씨와 같은 규칙) */
+export const dateText = (ymd: string, today: string) => scheduleText({ due: ymd, month: '' }, today)
+/** 기간 버튼 글씨 */
+export function rangeText(r: TaskRange, today: string): string {
+  if (r.kind === 'all') return '전체'
+  if (r.kind === 'late') return '지난 일'
+  return r.from === r.to ? dateText(r.from, today) : `${dateText(r.from, today)} ~ ${dateText(r.to, today)}`
+}
+/** 정렬(오너 2026-12-14): 날짜순(기본) / 우선순위 높은 순 / 낮은 순. 같은 우선순위 안에서는 날짜순 */
+export type TaskSort = 'date' | 'high' | 'low'
+/** 우선순위 순위: 최우선 0 · 높음 1 · 보통(과 없음 — 하위 체크 묶음·준비할 것) 2 · 낮음 3 */
+export const priorityRank = (p?: string) => (p === '최우선' ? 0 : p === '높음' ? 1 : p === '낮음' ? 3 : 2)
+export function sortEntries<T extends { key: string; priority?: string }>(list: T[], sort: TaskSort): T[] {
+  const r = (x: T) => (sort === 'high' ? priorityRank(x.priority) : sort === 'low' ? -priorityRank(x.priority) : 0)
+  return [...list].sort((a, b) => r(a) - r(b) || a.key.localeCompare(b.key))
+}
+/** 중요: 최우선·높음 */
+export const isImportant = (t: Partial<Pick<Task, 'priority'>>) => t.priority === '최우선' || t.priority === '높음'
 
 /** '비용 + 추가': 기존 항목에 결제 하나를 더하거나 새 항목을 만든다 */
 export interface AddMoneyDraft {

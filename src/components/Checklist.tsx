@@ -9,10 +9,10 @@ import { checkText } from '../lib/validate'
 export interface CheckRow { id: string; name: string; done: boolean; notes?: string }
 
 /**
- * 직접 추가·고치기·지우기·체크하는 체크리스트(신혼집·신혼여행).
+ * 직접 추가·수정·삭제·체크하는 체크리스트(신혼집·신혼여행).
  * 줄을 누르면 이름·메모를 고치거나 지울 수 있고, 체크는 왼쪽 상자로 바로.
  */
-export function Checklist({ items, onToggle, onSave, onDelete, onAdd, addLabel, withNotes }: {
+export function Checklist({ items, onToggle, onSave, onDelete, onAdd, addLabel, withNotes, adding: addingProp, onAddingChange }: {
   items: CheckRow[]
   onToggle: (id: string, done: boolean) => void
   onSave: (row: CheckRow) => void
@@ -20,9 +20,15 @@ export function Checklist({ items, onToggle, onSave, onDelete, onAdd, addLabel, 
   onAdd: (name: string) => void
   addLabel: string
   withNotes?: boolean
+  /** 추가 시트를 밖에서 연다(체크리스트 탭 묶음 ⋯ → 항목 추가). 주면 아래 '+ 추가' 줄을 숨긴다 */
+  adding?: boolean
+  onAddingChange?: (v: boolean) => void
 }) {
   const [open, setOpen] = useState<CheckRow | null>(null)
-  const [adding, setAdding] = useState(false)
+  const [addingOwn, setAddingOwn] = useState(false)
+  const controlled = onAddingChange !== undefined
+  const adding = controlled ? !!addingProp : addingOwn
+  const setAdding = controlled ? onAddingChange : setAddingOwn
   return (
     <div className="grid gap-2">
       <ul className="divide-y">
@@ -41,9 +47,9 @@ export function Checklist({ items, onToggle, onSave, onDelete, onAdd, addLabel, 
         ))}
         {items.length === 0 && <li className="py-3 text-[15px] text-muted-foreground">아직 없어요.</li>}
       </ul>
-      <button type="button" onClick={() => setAdding(true)} className="flex min-h-11 w-full items-center gap-2 text-left text-[15px] font-semibold text-primary hover:bg-muted/50">
+      {!controlled && <button type="button" onClick={() => setAdding(true)} className="flex min-h-11 w-full items-center gap-2 text-left text-[15px] font-semibold text-primary hover:bg-muted/50">
         <Plus className="size-4" aria-hidden />{addLabel}
-      </button>
+      </button>}
       {adding && (
         <EntitySheet<{ name: string }> asDialog open onOpenChange={(o) => !o && setAdding(false)} value={{ name: '' }} startInEdit view={null} title={addLabel}
           validate={(d) => [checkText(d.name, { required: true, max: 80, label: '항목' }).error].filter((e): e is string => !!e)}
@@ -58,7 +64,7 @@ export function Checklist({ items, onToggle, onSave, onDelete, onAdd, addLabel, 
             {withNotes && <TextInput label="메모" max={200} value={d.notes ?? ''} onChange={(v) => set((x) => ({ ...x, notes: v }))} />}
           </>}
           onSave={(d) => onSave({ ...d, name: checkText(d.name, { max: 80 }).value })}
-          onDelete={() => onDelete(open.id)} deleteConfirm={`‘${open.name}’ 항목을 지워요.`} />
+          onDelete={() => onDelete(open.id)} deleteConfirm={`‘${open.name}’ 항목을 삭제해요.`} />
       )}
     </div>
   )

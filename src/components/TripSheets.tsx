@@ -48,7 +48,7 @@ export function CandidateSheet({ cand, onClose, update, isChosen }: {
 }) {
   return (
     <EntitySheet<TripCandidate> asDialog open onOpenChange={(o) => !o && onClose()} value={cand} startInEdit view={null}
-      title={cand.id ? '후보 고치기' : '여행지 후보 추가'}
+      title={cand.id ? '후보 수정' : '여행지 후보 추가'}
       validate={(d) => [checkText(d.name, { required: true, max: 40, label: '여행지 이름' }).error].filter((x): x is string => !!x)}
       edit={(d, set, valid) => <>
         <TextInput label="여행지 이름" required max={40} placeholder="예: 발리, 하와이, 스위스" value={d.name} onChange={(v) => set((x) => ({ ...x, name: v }))} />
@@ -60,7 +60,7 @@ export function CandidateSheet({ cand, onClose, update, isChosen }: {
         update((x) => { const i = x.trip.candidates.findIndex((c) => c.id === d.id); if (i >= 0) x.trip.candidates[i] = clean; else x.trip.candidates.push({ ...clean, id: uid('tc') }) })
         toast.success('저장했어요')
       }}
-      onDelete={cand.id ? () => { update((x) => { x.trip.candidates = x.trip.candidates.filter((c) => c.id !== cand.id); if (x.trip.chosenId === cand.id) x.trip.chosenId = '' }); toast.success('후보를 지웠어요') } : undefined}
-      deleteConfirm={isChosen ? `‘${cand.name}’은(는) 정한 여행지예요. 지우면 정하기도 취소돼요.` : `‘${cand.name}’ 후보를 지워요.`} />
+      onDelete={cand.id ? () => { update((x) => { x.trip.candidates = x.trip.candidates.filter((c) => c.id !== cand.id); if (x.trip.chosenId === cand.id) x.trip.chosenId = '' }); toast.success('후보를 삭제했어요') } : undefined}
+      deleteConfirm={isChosen ? `‘${cand.name}’은(는) 정한 여행지예요. 삭제하면 정하기도 취소돼요.` : `‘${cand.name}’ 후보를 삭제해요.`} />
   )
 }

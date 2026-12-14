@@ -167,7 +167,8 @@ for (const w of WIDTHS) {
   }
   await page.waitForFunction(() => document.querySelectorAll('nav button').length > 3, null, { timeout: 30000 })
   await page.waitForTimeout(1500)
-  const go = async (hash) => { await closeAll(); await page.evaluate((h) => { location.hash = h }, hash); await page.waitForTimeout(600) }
+  // 같은 주소면 다른 화면을 거쳐 다시 연다(펼친 대분류 등 화면 상태를 처음으로)
+  const go = async (hash) => { await closeAll(); if (await page.evaluate((h) => location.hash.replace(/^#/, '') === h.replace(/^#/, ''), hash)) { await page.evaluate(() => { location.hash = 'money/spent' }); await page.waitForTimeout(300) } await page.evaluate((h) => { location.hash = h }, hash); await page.waitForTimeout(600) }
   const check = async (where, scope = 'page') => {
     if (LOG) console.log(`  [${w}] ${where} +${((Date.now() - T0) / 1000).toFixed(1)}s`)
     // 검사 한 번이 10초를 넘으면 멈춘 것으로 보고 기록
@@ -222,7 +223,7 @@ for (const w of WIDTHS) {
     if (!ok || got !== hash || h2 !== title || cur.length !== 1 || cur[0] !== key) { report.push({ width: w, where: `메뉴 ${key}`, type: '메뉴 이동 틀림', detail: `${hash}·${title} 기대, ${got}·${h2}·강조 ${cur.join(',')}` }); total++ }
   }
   // 예전 주소는 맞는 화면으로
-  for (const [old, want] of [['#monthly', '#overview'], ['#budget', '#wedding'], ['#vendors', '#wedding'], ['#funds', '#money'], ['#money-fund', '#money']]) {
+  for (const [old, want] of [['#monthly', '#overview'], ['#budget', '#wedding'], ['#vendors', '#wedding'], ['#funds', '#money'], ['#money-fund', '#money'], ['#wedding/checklist', '#wedding/vendors'], ['#home/checklist', '#home']]) {
     await go(old)
     const got = await page.evaluate(() => location.hash)
     if (got !== want) { report.push({ width: w, where: `예전 주소 ${old}`, type: '예전 주소 이동 틀림', detail: `${want} 기대, ${got}` }); total++ }
@@ -260,7 +261,7 @@ for (const w of WIDTHS) {
   await go('wedding')
   if (await clickFirst('main [data-slot=card] li button.flex-1')) {
     await check('할 일 시트', 'sheet')
-    if (await clickFirst('[data-slot=sheet-content] button:has-text("편집")')) {
+    if (await clickFirst('[data-slot=sheet-content] button:text-is("수정")')) {
       await check('할 일 편집', 'sheet')
       if (await clickFirst('[data-slot=sheet-content] button[aria-label="일정 (날짜)"]')) { await checkDatePicker('날짜 고르기(할 일 일정)'); await esc() }
       if (await clickFirst('[data-slot=sheet-content] button[data-month-trigger]')) { await check('달 고르기(할 일 편집)', 'popover'); await esc() }
@@ -268,19 +269,102 @@ for (const w of WIDTHS) {
     }
     await esc()
   }
-  // 체크리스트 묶음 줄 → 시트
+  // 할 일 도구 줄(결혼식): [기간] [이번 달] [정렬] 한 줄, 높이 36px·글자 14px 이상 (이번 달을 켠 뒤에도 한 줄)
   await go('wedding')
-  if (await clickFirst('main button[data-group="vendor-checks"]')) { await check('체크리스트 묶음 시트', 'sheet'); await closeAll() }
+  const barOf = () => page.evaluate(() => {
+    const b = document.querySelector('[data-task-filter]'); if (!b) return null
+    const btns = [b.querySelector('[data-range]'), b.querySelector('[data-chip=month]'), b.querySelector('[data-sort-button]')].filter(Boolean)
+    return { n: btns.length, rows: new Set(btns.map((c) => Math.round(c.getBoundingClientRect().top))).size, right: Math.max(...btns.map((c) => c.getBoundingClientRect().right)), barRight: b.getBoundingClientRect().right,
+      minH: Math.min(...btns.map((c) => c.getBoundingClientRect().height)), minF: Math.min(...[...b.querySelectorAll('button')].map((c) => parseFloat(getComputedStyle(c).fontSize))) }
+  })
+  const badBar = (x) => !x || x.n !== 3 || x.rows !== 1 || x.right > x.barRight + 1 || x.minH < 36 || x.minF < 14
+  const bar = await barOf()
+  if (badBar(bar)) { report.push({ width: w, where: '할 일 도구 줄', type: '도구 줄 모양', detail: JSON.stringify(bar) }); total++ }
+  const rangeLabel = () => page.evaluate(() => document.querySelector('[data-range-button] .num')?.textContent ?? '')
+  const scopeOf = async () => (await page.locator('[data-range-sheet]').count()) ? 'sheet' : 'popover'
+  if (await clickFirst('[data-range-button]')) {
+    if (!(await page.locator('[data-range-calendar]').count())) { report.push({ width: w, where: '기간', type: '달력 없음', detail: '기간을 누르면 바로 달력이어야 함' }); total++ }
+    await check('기간 달력', await scopeOf())
+    await closeAll()
+  }
+  if (await clickFirst('[data-chip=month]')) {
+    const lab = await rangeLabel(), b2 = await barOf()
+    if (!/~/.test(lab)) { report.push({ width: w, where: '이번 달', type: '기간 글씨', detail: lab }); total++ }
+    if (badBar(b2)) { report.push({ width: w, where: '이번 달 켬', type: '도구 줄 모양', detail: JSON.stringify(b2) }); total++ }
+    await check('이번 달 목록')
+    await clickFirst('[data-chip=month]')
+    if ((await rangeLabel()) !== '기간') { report.push({ width: w, where: '이번 달 끔', type: '해제 안 됨', detail: await rangeLabel() }); total++ }
+  }
+  // 정렬: 높은 순이면 안 끝난 줄의 우선순위가 내려가지 않고, 낮은 순이면 올라가지 않음
+  const ranks = () => page.evaluate(() => [...document.querySelectorAll('[data-task-list] > li')].filter((l) => !l.querySelector('.line-through') && (l.querySelector('[role=checkbox]') || l.dataset.groupRow))
+    .map((l) => { const t = l.querySelector('[data-badge=priority]')?.textContent; return t === '최우선' ? 0 : t === '높음' ? 1 : 2 }))
+  for (const [k, ok] of [['high', (a, b) => a <= b], ['low', (a, b) => a >= b]]) {
+    if (await clickFirst('[data-sort-button]')) {
+      if (k === 'high') await check('정렬 메뉴', 'popover')
+      await clickFirst(`[role=menuitem][data-sort=${k}]`)
+      const r = await ranks()
+      if (!r.every((x, i) => i === 0 || ok(r[i - 1], x))) { report.push({ width: w, where: `정렬 ${k}`, type: '정렬 순서 틀림', detail: r.join('') }); total++ }
+    }
+  }
+  if (await clickFirst('[data-sort-button]')) await clickFirst('[role=menuitem][data-sort=date]')
+  // 뱃지: 글자 12px 이상(대시보드·영역 할 일)
+  for (const h of ['wedding', 'overview', 'home']) {
+    await go(h)
+    const small = await page.evaluate(() => [...document.querySelectorAll('main [data-badge]')].filter((b) => parseFloat(getComputedStyle(b).fontSize) < 12).length)
+    if (small) { report.push({ width: w, where: `뱃지 ${h}`, type: '뱃지 글자 작음', detail: `${small}개` }); total++ }
+  }
+  // 체크리스트 탭은 없고, 묶음은 맥락 탭 목록의 한 줄: 결혼식 업체 = 업체 계약 전 확인, 신혼집 계약 = 계약서 쓸 때·잔금 치를 때, 대출 = 전세대출
+  for (const h of ['wedding', 'home']) {
+    await go(h)
+    if (await page.locator('[role=tab]:has-text("체크리스트")').count()) { report.push({ width: w, where: h, type: '체크리스트 탭 남음', detail: '' }); total++ }
+  }
+  for (const [h, ids] of [['home', ['contract', 'balance']], ['home/loan', ['loan']]]) {
+    await go(h)
+    const got = await page.evaluate(() => [...document.querySelectorAll('main [data-group-row]')].map((e) => e.dataset.groupRow))
+    if (ids.some((i) => !got.includes(i))) { report.push({ width: w, where: h, type: '묶음 줄 없음', detail: `${ids.join(',')} 기대, ${got.join(',')}` }); total++ }
+  }
   await go('home')
-  if (await clickFirst('main button[data-group="contract"]')) { await check('신혼집 체크리스트 묶음 시트', 'sheet'); await closeAll() }
+  if (await clickFirst('main [data-group-row="contract"] button')) {
+    await check('체크리스트 묶음 시트', 'sheet')
+    if (await clickFirst('[data-slot=sheet-content] button[aria-label$="메뉴"]')) {
+      if (await clickFirst('[role=menuitem]:has-text("이름 수정")')) { await check('묶음 이름 수정', 'dialog'); await escClean('묶음 이름 수정 닫기') }
+    }
+    await closeAll()
+  }
+  // 업체마다 계약 전 확인: 업체 탭엔 따로 된 체크리스트 카드가 없고, 업체 줄마다 '확인 n/m' 뱃지, 업체 시트 안에 계약 전 확인
+  await go('wedding/vendors')
+  if (await page.locator('main [data-group-row], main h3:text-is("체크리스트")').count()) { report.push({ width: w, where: '업체 탭', type: '체크리스트 카드 남음', detail: '' }); total++ }
+  const vb = await page.evaluate(() => [...document.querySelectorAll('main button[data-vendor]')].map((b) => !!b.querySelector('[data-badge=vendor-check]')))
+  if (!vb.length || vb.some((x) => !x)) { report.push({ width: w, where: '업체 줄', type: '확인 뱃지 없음', detail: vb.join(',') }); total++ }
+  if (await clickFirst('main button[data-vendor]')) {
+    if (!(await page.locator('[data-slot=sheet-content] [data-vendor-checks]').count())) { report.push({ width: w, where: '업체 시트', type: '계약 전 확인 없음', detail: '' }); total++ }
+    await closeAll()
+  }
+  // 신혼집 '+ 추가' → 할 일 / 체크리스트 묶음
+  await go('home')
+  if (await clickFirst('main button[data-add-menu]')) {
+    const items = await page.evaluate(() => [...document.querySelectorAll('[role=menuitem]')].map((e) => e.textContent.trim()))
+    if (items.join(',') !== '할 일,체크리스트 묶음') { report.push({ width: w, where: '신혼집 추가 메뉴', type: '메뉴 항목', detail: items.join(',') }); total++ }
+    if (await clickFirst('[role=menuitem]:has-text("체크리스트 묶음")')) { await check('체크리스트 묶음 추가', 'dialog'); await escClean('묶음 추가 닫기') }
+    await closeAll()
+  }
+  // 탭 줄: 줄바꿈·잘림 없이(넘치면 가로 스크롤), 고른 탭이 보임
+  await go('home/move')
+  const tabVis = await page.evaluate(() => {
+    const l = document.querySelector('[role=tablist]'); const t = l?.querySelector('[data-state=active]'); if (!l || !t) return null
+    const a = l.getBoundingClientRect(), b = t.getBoundingClientRect()
+    return { ok: b.left >= a.left - 1 && b.right <= a.right + 1, rows: new Set([...l.children].map((c) => Math.round(c.getBoundingClientRect().top))).size }
+  })
+  if (!tabVis || !tabVis.ok || tabVis.rows !== 1) { report.push({ width: w, where: '신혼집 탭 줄', type: '탭 잘림', detail: JSON.stringify(tabVis) }); total++ }
 
   // 비용: 대분류 줄 → 시트 → 항목 시트 → 편집, '추가' 모달
   await go('wedding/cost')
   if (await clickFirst('main button[data-category="c-sdm"]')) {
-    await check('비용 대분류 시트', 'sheet')
-    if (await clickFirst('[data-slot=sheet-content] li button')) {
+    if ((await page.locator('main button[data-category="c-sdm"][aria-expanded=true]').count()) !== 1 || !(await page.locator('main [data-category-body="c-sdm"]').count())) { report.push({ width: w, where: '비용 대분류', type: '펼치기 안 됨', detail: '' }); total++ }
+    await check('비용 대분류 펼침')
+    if (await clickFirst('main [data-category-body="c-sdm"] li button')) {
       await check('비용 항목 시트', 'sheet')
-      if (await clickFirst('[role=dialog] button:has-text("편집")')) {
+      if (await clickFirst('[role=dialog] button:text-is("수정")')) {
         await check('비용 항목 편집', 'sheet')
         const money = page.locator('[role=dialog] input.num[inputmode=text]').last()
         if (await money.count()) { await money.focus(); await page.waitForTimeout(300); await check('금액 칸 단위 버튼', 'sheet') }
@@ -294,7 +378,7 @@ for (const w of WIDTHS) {
   // 결제 추가 모달(낸 사람 고르기 포함)의 '결제 예정일' → 6주짜리 달로 넘겨도 달력 전체가 화면 안
   await go('wedding/cost')
   if (await clickFirst('main button[data-category="c-ceremony"]')) {
-    if (await clickFirst('[data-slot=sheet-content] li button:has-text("문학의집")')) {
+    if (await clickFirst('main [data-category-body="c-ceremony"] li button:has-text("문학의집")')) {
       if (await clickFirst('[role=dialog] button:has-text("결제 추가")')) {
         await check('결제 추가 모달', 'dialog')
         if (await clickFirst('[data-slot=dialog-content] button[aria-label="결제 예정일"]')) {
@@ -310,27 +394,35 @@ for (const w of WIDTHS) {
   }
   await go('wedding/cost')
   if (await clickFirst('main button[data-category="c-ceremony"]')) {
-    if (await clickFirst('[data-slot=sheet-content] button:has-text("예식장 계약서 세부")')) await check('예식장 계약서 시트', 'sheet')
+    // 계약서 세부는 합계에 안 들어가는 내역: 펼친 목록엔 없고 문학의집 항목 시트 안 '계약서 세부 n개 ›'
+    if (await page.locator('main [data-category-body="c-ceremony"] button:has-text("계약서 세부")').count()) { report.push({ width: w, where: '결혼식 본식 펼침', type: '계약서 세부 줄 남음', detail: '항목처럼 보여 두 번 센 것으로 읽힘' }); total++ }
+    if (await clickFirst('main [data-category-body="c-ceremony"] li button:has-text("문학의집")')) {
+      if (await clickFirst('[role=dialog] [data-venue-detail] button')) await check('예식장 계약서 시트', 'sheet')
+      else { report.push({ width: w, where: '문학의집 시트', type: '계약서 세부 없음', detail: '' }); total++ }
+    }
+    await closeAll()
+    if (await clickFirst('main [data-category-body="c-ceremony"] button:text-is("수정")')) await check('대분류 수정', 'sheet')
     await closeAll()
   }
-  // 체크리스트 묶음이 없는 탭은 빈 카드 대신 할 일 카드 아래 작은 링크
-  await go('home/furniture')
-  if (await page.locator('main [data-slot=card]:has(h3:text-is("체크리스트"))').count()) { report.push({ width: w, where: '신혼집 가구·가전', type: '빈 카드', detail: '묶음 없는 체크리스트 카드가 보임' }); total++ }
-  if (!(await page.locator('main button[data-add-group]').count())) { report.push({ width: w, where: '신혼집 가구·가전', type: '링크 없음', detail: '체크리스트 묶음 추가 링크가 없음' }); total++ }
-  // 영역 머리 요약: 줄 끝에 '·'가 남지 않게(항목 단위 줄바꿈)
+  // 영역 머리: 라벨+값 블록 셋(완료한 일 · 예상 비용 · 남은 결제), 점 구분 없음, 블록 단위로만 줄바꿈
   await go('home')
-  const dotEnd = await page.evaluate(() => [...document.querySelectorAll('[data-area-summary] > span')].some((e) => getComputedStyle(e).whiteSpace !== 'nowrap'))
-  if (dotEnd) { report.push({ width: w, where: '영역 머리', type: '항목 중간 줄바꿈', detail: '요약 항목이 nowrap이 아님' }); total++ }
+  const head = await page.evaluate(() => {
+    const el = document.querySelector('[data-area-summary]'); if (!el) return null
+    const blocks = [...el.children]
+    return { labels: blocks.map((b) => b.firstElementChild?.textContent), nowrap: blocks.every((b) => getComputedStyle(b).whiteSpace === 'nowrap'), dot: el.textContent.includes('·') }
+  })
+  if (!head || head.labels.join(',') !== '완료한 일,예상 비용,남은 결제' || !head.nowrap || head.dot) { report.push({ width: w, where: '영역 머리', type: '머리 숫자 모양', detail: JSON.stringify(head) }); total++ }
   // 대시보드 모은 돈 → 자금 현황
   await go('overview')
   if (await clickFirst('main button[data-money-detail]')) {
     const got = await page.evaluate(() => location.hash)
     if (got !== '#money') { report.push({ width: w, where: '모은 돈 카드', type: '열기 실패', detail: `#money 기대, ${got}` }); total++ }
   }
-  // 자금 할 일은 자금 현황 탭에만, 대시보드 할 일 줄에는 우선순위 칩 없음(최우선은 빨간 점)
+  // 자금 할 일은 자금 현황 탭에만, 대시보드 영역 카드 명칭(완료 · 예상 비용 · 남은 결제)
   await go('overview')
   if (await page.locator('main h3:has-text("자금 할 일")').count()) { report.push({ width: w, where: '대시보드', type: '중복 섹션', detail: '자금 할 일이 대시보드에 있음' }); total++ }
-  if (await page.locator('main [data-slot=card] span:text-is("높음"), main [data-slot=card] span:text-is("최우선")').count()) { report.push({ width: w, where: '대시보드', type: '우선순위 칩', detail: '높음·최우선 칩이 남아 있음' }); total++ }
+  const cardText = await page.evaluate(() => document.querySelector('main button[data-area=wedding]')?.textContent ?? '')
+  if (!/완료/.test(cardText) || !/예상 비용/.test(cardText) || !/남은 결제/.test(cardText) || /낼 돈/.test(cardText)) { report.push({ width: w, where: '대시보드 영역 카드', type: '명칭', detail: cardText.slice(0, 60) }); total++ }
   await go('money/todo')
   if (!(await page.locator('main h3:has-text("자금 할 일")').count())) { report.push({ width: w, where: '자금 현황', type: '섹션 없음', detail: '자금 할 일이 없음' }); total++ }
   // 대시보드 영역 카드 → 그 영역
@@ -372,9 +464,9 @@ for (const w of WIDTHS) {
   if (await clickFirst('main [data-slot=card]:has(h3:has-text("비용")) button:has-text("추가")')) { await check('신혼여행 비용 추가', 'dialog'); await escClean('신혼여행 비용 추가 닫기') }
   // 신혼집: 전세 고치기 시트, 대출 고치기 시트, 가구·가전 비용 추가
   await go('home')
-  if (await clickFirst('main button:has-text("고치기")')) { await check('신혼집 정보 수정', 'sheet'); await escClean('신혼집 정보 닫기') }
+  if (await clickFirst('main button:text-is("수정")')) { await check('신혼집 정보 수정', 'sheet'); await escClean('신혼집 정보 닫기') }
   await go('home/loan')
-  if (await clickFirst('main button:has-text("고치기")')) { await check('전세대출 수정', 'sheet'); await escClean('전세대출 닫기') }
+  if (await clickFirst('main button:text-is("수정")')) { await check('전세대출 수정', 'sheet'); await escClean('전세대출 닫기') }
   await go('home/furniture')
   if (await clickFirst('main [data-slot=card]:has(h3:has-text("비용")) button:has-text("추가")')) { await check('가구·가전 비용 추가', 'dialog'); await escClean('가구·가전 비용 추가 닫기') }
   // 업체 상세 (결혼식 준비 업체 탭)
