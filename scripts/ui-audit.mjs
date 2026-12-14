@@ -394,7 +394,12 @@ for (const w of WIDTHS) {
   }
   await go('wedding/cost')
   if (await clickFirst('main button[data-category="c-ceremony"]')) {
-    if (await clickFirst('main [data-category-body="c-ceremony"] button:has-text("예식장 계약서 세부")')) await check('예식장 계약서 시트', 'sheet')
+    // 계약서 세부는 합계에 안 들어가는 내역: 펼친 목록엔 없고 문학의집 항목 시트 안 '계약서 세부 n개 ›'
+    if (await page.locator('main [data-category-body="c-ceremony"] button:has-text("계약서 세부")').count()) { report.push({ width: w, where: '결혼식 본식 펼침', type: '계약서 세부 줄 남음', detail: '항목처럼 보여 두 번 센 것으로 읽힘' }); total++ }
+    if (await clickFirst('main [data-category-body="c-ceremony"] li button:has-text("문학의집")')) {
+      if (await clickFirst('[role=dialog] [data-venue-detail] button')) await check('예식장 계약서 시트', 'sheet')
+      else { report.push({ width: w, where: '문학의집 시트', type: '계약서 세부 없음', detail: '' }); total++ }
+    }
     await closeAll()
     if (await clickFirst('main [data-category-body="c-ceremony"] button:text-is("수정")')) await check('대분류 수정', 'sheet')
     await closeAll()

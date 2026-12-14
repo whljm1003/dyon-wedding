@@ -288,10 +288,12 @@ export function CostRow({ item: i, onOpen }: { item: BudgetItem; onOpen: () => v
  * 펼친 안: 세부 항목 줄(누르면 항목 시트) → "+ 항목 추가" → 대분류 도구(categoryExtra, "수정" = 대분류 예산 시트).
  * items를 주면(신혼집 주제 탭) 대분류 없이 항목 줄을 바로 보인다. 대분류가 하나뿐이면(신혼여행)도 바로.
  */
-export function AreaCost({ data, update, toast, area, items, homeTopic, onOpenItem, onEditBudget, categoryExtra, title = '예상 비용' }: ViewProps & {
+export function AreaCost({ data, update, toast, area, items, homeTopic, onOpenItem, onEditBudget, categoryExtra, itemExtra, title = '예상 비용' }: ViewProps & {
   area: Area; items?: BudgetItem[]; homeTopic?: HomeTopic
   onOpenItem?: (item: BudgetItem) => boolean | void; onEditBudget?: (categoryId: string) => void
   categoryExtra?: (categoryId: string) => React.ReactNode; title?: string
+  /** 항목 시트 상세 아래 붙일 줄(close: 항목 시트 닫기) */
+  itemExtra?: (itemId: string, close: () => void) => React.ReactNode
 }) {
   const [openItem, setOpenItem] = useState<string | null>(null)
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
@@ -354,7 +356,7 @@ export function AreaCost({ data, update, toast, area, items, homeTopic, onOpenIt
       )}
 
       {adding && <AddMoneySheet data={data} update={update} toast={toast} area={area} homeTopic={homeTopic} initialCategory={adding.categoryId} onClose={() => setAdding(null)} />}
-      {openItem && <ItemSheetById data={data} update={update} toast={toast} id={openItem} onClose={() => setOpenItem(null)} />}
+      {openItem && <ItemSheetById data={data} update={update} toast={toast} id={openItem} onClose={() => setOpenItem(null)} extra={itemExtra?.(openItem, () => setOpenItem(null))} />}
     </Card>
   )
 }

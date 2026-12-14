@@ -35,9 +35,12 @@ export function Pill({ tone = 'neutral', className, children, icon: Icon }: { to
   return <Badge variant="outline" className={cn('h-auto min-h-6 max-w-full gap-1 border text-left whitespace-nowrap', TONE[tone], className)}>{Icon && <Icon className="size-3.5" />}{children}</Badge>
 }
 
+/** 저장 값은 그대로 두고 보이는 말만 쉽게: 미확인 → 확인 전 */
+export const STATUS_LABEL: Record<string, string> = { 미확인: '확인 전' }
+export const statusText = (s: string) => STATUS_LABEL[s || '미확인'] ?? s
 export function StatusPill({ status, className }: { status: string; className?: string }) {
   const s = styleOf(status)
-  return <Pill tone={s.tone} icon={s.icon} className={className}>{status || '미확인'}</Pill>
+  return <Pill tone={s.tone} icon={s.icon} className={className}>{statusText(status)}</Pill>
 }
 
 const PRIORITY_TONE: Record<string, Tone> = { 최우선: 'danger', 높음: 'warning', 보통: 'neutral' }

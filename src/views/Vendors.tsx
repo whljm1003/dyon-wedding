@@ -18,6 +18,8 @@ import { Card } from '@/components/ui/card'
 import { AddRow, OpenRow, SectionHead } from '../components/AreaSections'
 import type { ViewProps } from './types'
 
+/** 진행 상태 쉬운 말(저장 값은 그대로): 미문의 → 연락 전, 견적 수령 → 비용 받음 */
+const VENDOR_STATUS_LABEL: Record<string, string> = { 미문의: '연락 전', '견적 수령': '비용 받음' }
 const isUrl = (s: string) => /^https?:\/\//.test(s.trim())
 const blankVendor = (): Vendor => ({ id: '', category: VENDOR_CATEGORIES[0], name: '', contact: '', quote: '', deposit: '', balance: '', due: '', status: '문의 중', notes: '' })
 
@@ -57,10 +59,10 @@ export function Vendors({ data, update, toast, openItem }: ViewProps & { openIte
           title={cur.id ? `${cur.category} · ${cur.name}` : '업체 추가'}
           badges={cur.id ? <VendorStatus v={cur} items={linked(cur.id)} /> : undefined}
           view={<>
-            {/* 연결된 지출 항목이 있으면 비어 있는 예전 칸(견적·계약금·잔금·지급일)은 숨긴다 (B6) */}
+            {/* 연결된 지출 항목이 있으면 비어 있는 예전 칸(비용·계약금·잔금·지급일)은 숨긴다 (B6) */}
             <DetailList rows={([
               ['분류', cur.category],
-              ['견적', fmtWon(cur.quote), isBlank(cur.quote)],
+              ['비용', fmtWon(cur.quote), isBlank(cur.quote)],
               ['계약금', isBlank(cur.deposit) ? '' : fmtWon(cur.deposit), isBlank(cur.deposit)],
               ['잔금', isBlank(cur.balance) ? '' : fmtWon(cur.balance), isBlank(cur.balance)],
               ['지급일', cur.due ? formatKoDate(cur.due) : '', !cur.due],
@@ -101,8 +103,8 @@ export function Vendors({ data, update, toast, openItem }: ViewProps & { openIte
               <TextInput label="업체명" required max={40} value={d.name} onChange={(v) => set((x) => ({ ...x, name: v }))} />
               <div className="grid gap-4 sm:grid-cols-2">
                 <SelectBox label="분류" value={d.category} onChange={(v) => set((x) => ({ ...x, category: v }))} options={VENDOR_CATEGORIES} />
-                <SelectBox label="진행 상태" value={d.status} onChange={(v) => set((x) => ({ ...x, status: v }))} options={VENDOR_STATUSES} />
-                <MoneyInput label="견적" value={d.quote as Num} onChange={(v) => set((x) => ({ ...x, quote: v }))} onValidity={valid('quote')} />
+                <SelectBox label="진행 상태" value={d.status} onChange={(v) => set((x) => ({ ...x, status: v }))} options={VENDOR_STATUSES.map((v) => ({ value: v, label: VENDOR_STATUS_LABEL[v] ?? v }))} />
+                <MoneyInput label="비용" value={d.quote as Num} onChange={(v) => set((x) => ({ ...x, quote: v }))} onValidity={valid('quote')} />
                 {linked(d.id).length > 0 && <p className="text-sm text-muted-foreground sm:col-span-2">계약금·잔금은 참고용이에요. 결제 일정은 연결된 지출 항목에서 관리해요.</p>}
                 <MoneyInput label="계약금" value={d.deposit as Num} onChange={(v) => set((x) => ({ ...x, deposit: v }))} onValidity={valid('deposit')} />
                 <MoneyInput label="잔금" value={d.balance as Num} onChange={(v) => set((x) => ({ ...x, balance: v }))} onValidity={valid('balance')} />

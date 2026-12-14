@@ -35,6 +35,8 @@ interface Props {
   onClose: () => void
   /** 열자마자 결제 모달을 띄움 (대시보드·체크리스트의 '날짜 넣기'): 날짜 없는 기존 결제가 있으면 그 결제를, 없으면 새 결제를 */
   startPayment?: { preset?: Partial<Payment>; paymentId?: string }
+  /** 상세 아래에 붙이는 줄(예: 예식장 항목의 '계약서 세부 20개 ›') */
+  extra?: React.ReactNode
 }
 
 /** 다음에 넣을 결제: 아직 없는 구분(계약금→중도금→잔금), 잔금이면 남은 금액을 미리 채움 */
@@ -50,7 +52,7 @@ function nextPayment(item: BudgetItem): Payment {
 }
 
 /** 예산 항목: 상세(읽기 전용 + 결제 완료 빠른 체크) → 편집 */
-export function ItemSheet({ item, isNew, categories, vendors, update, onSave, onDelete, onClose, startPayment }: Props) {
+export function ItemSheet({ item, isNew, categories, vendors, update, onSave, onDelete, onClose, startPayment, extra }: Props) {
   // 결제 하나를 보기 화면에서 바로 추가·수정하는 모달 (시트 위에 시트를 겹치지 않음)
   const [payEdit, setPayEdit] = useState<{ p: Payment; isNew: boolean } | null>(() => {
     if (!startPayment || isNew) return null
@@ -91,18 +93,20 @@ export function ItemSheet({ item, isNew, categories, vendors, update, onSave, on
             기존 데이터에서 옮겨 온 항목이에요. 금액과 결제 완료 여부를 확인해 주세요.
           </Callout>
         )}
-        <div className="grid grid-cols-3 gap-2 text-center">
-          <div className="rounded-md bg-muted/60 p-3"><div className="text-sm text-balance text-muted-foreground">예상 비용</div><b className="num text-lg">{fmtWon(a.effective)}</b></div>
-          <div className="rounded-md bg-success-soft p-3"><div className="text-sm text-balance text-muted-foreground">낸 돈</div><b className="num text-lg text-success">{fmtWon(a.paid)}</b></div>
-          <div className="rounded-md bg-muted/60 p-3"><div className="text-sm text-balance text-muted-foreground">남은 결제</div><b className="num text-lg">{fmtWon(a.remaining)}</b></div>
+        {/* 휴대폰은 세 줄(라벨 왼쪽 · 금액 오른쪽), 넓으면 세 칸: 큰 금액이 칸 밖으로 넘치지 않게 */}
+        <div className="grid gap-2 sm:grid-cols-3">
+          <div className="flex items-center justify-between gap-3 rounded-md bg-muted/60 px-3 py-2 sm:block sm:p-3 sm:text-center"><div className="text-sm text-muted-foreground">예상 비용</div><b className="num text-base sm:text-lg">{fmtWon(a.effective)}</b></div>
+          <div className="flex items-center justify-between gap-3 rounded-md bg-success-soft px-3 py-2 sm:block sm:p-3 sm:text-center"><div className="text-sm text-muted-foreground">낸 돈</div><b className="num text-base sm:text-lg text-success">{fmtWon(a.paid)}</b></div>
+          <div className="flex items-center justify-between gap-3 rounded-md bg-muted/60 px-3 py-2 sm:block sm:p-3 sm:text-center"><div className="text-sm text-muted-foreground">남은 결제</div><b className="num text-base sm:text-lg">{fmtWon(a.remaining)}</b></div>
         </div>
         <DetailList rows={[
-          ['예상 비용', a.base ? fmtWon(isBlank(item.estimate) ? item.target : item.estimate) : ''],
+          ['비용', a.base ? fmtWon(isBlank(item.estimate) ? item.target : item.estimate) : ''],
           ['계약 금액', isBlank(item.contract) ? '' : fmtWon(item.contract)],
           ['대분류', categories.find((c) => c.id === item.categoryId)?.name ?? ''],
           ['업체', vendor ? `${vendor.category} · ${vendor.name}` : ''],
           ['메모', item.notes],
         ]} />
+        {extra}
         <div>
           <div className="mb-1 flex items-center justify-between gap-2">
             <h4 className="text-base font-bold">결제 일정</h4>
@@ -173,7 +177,7 @@ function ItemEditForm({ x, setX, valid, categories, vendors, update }: {
       <SelectBox label="대분류" value={x.categoryId} onChange={(v) => set('categoryId', v)} options={categories.map((c) => ({ value: c.id, label: c.name }))} />
       {/* 금액은 두 칸: 비용(견적이 있으면 견적, 없으면 목표 금액 칸을 고친다 — 저장 필드는 그대로)과 계약 금액(있으면 계약 금액이 비용이 됨) */}
       <div className="grid gap-4 sm:grid-cols-2">
-        <MoneyInput label="예상 비용" value={x[costKey]} onChange={(v) => set(costKey, v)} onValidity={valid('cost')} />
+        <MoneyInput label="비용" value={x[costKey]} onChange={(v) => set(costKey, v)} onValidity={valid('cost')} />
         <MoneyInput label="계약 금액" placeholder="계약하면 넣기" value={x.contract} onChange={(v) => set('contract', v)} onValidity={valid('contract')} warning={issues.fields.contract?.warning} />
       </div>
       {/* 세로 목록: 제목 한 줄 + 설명 한 줄, 오른쪽에 체크 (좁은 칸에 세 칸으로 나뉘어 줄이 끊기지 않게) */}
@@ -292,13 +296,13 @@ function PaymentFields({ p, setPay, iss, valid, showKind, autoSelectAmount }: {
 }
 
 /** 이미 있는 지출 항목을 어디서든(신혼집·대시보드·체크리스트) 같은 상세 시트로 연다 */
-export function ItemSheetById({ data, update, toast, id, onClose, startPayment }: {
-  data: PlannerData; update: (fn: (d: PlannerData) => void) => void; toast: (msg: string) => void; id: string; onClose: () => void; startPayment?: Props['startPayment']
+export function ItemSheetById({ data, update, toast, id, onClose, startPayment, extra }: {
+  data: PlannerData; update: (fn: (d: PlannerData) => void) => void; toast: (msg: string) => void; id: string; onClose: () => void; startPayment?: Props['startPayment']; extra?: React.ReactNode
 }) {
   const item = data.budget.items.find((i) => i.id === id)
   if (!item) return null
   return (
-    <ItemSheet item={item} isNew={false} categories={data.budget.categories} vendors={data.vendors} update={update} onClose={onClose} startPayment={startPayment}
+    <ItemSheet item={item} isNew={false} categories={data.budget.categories} vendors={data.vendors} update={update} onClose={onClose} startPayment={startPayment} extra={extra}
       onSave={(it) => { update((d) => { const i = d.budget.items.findIndex((x) => x.id === it.id); if (i >= 0) d.budget.items[i] = it }); toast('저장했어요') }}
       onDelete={() => { update((d) => { d.budget.items = d.budget.items.filter((x) => x.id !== id) }); toast('삭제했어요') }} />
   )
