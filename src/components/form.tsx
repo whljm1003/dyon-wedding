@@ -294,7 +294,7 @@ export function CalendarPopup({ title, trigger, children }: {
     if (!open) {
       const r = triggerRef.current?.getBoundingClientRect()
       const room = r ? Math.max(r.top, window.innerHeight - r.bottom) - 24 : 0
-      setModal(small || room < 430)
+      setModal(small || room < 480) // 6주짜리 달은 약 470px
     }
     setOpen(!open)
   }

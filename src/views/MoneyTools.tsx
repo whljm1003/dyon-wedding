@@ -12,7 +12,7 @@ import type { ViewProps } from './types'
 
 export type MoneyTool = 'seed' | 'legacy' | 'detail' | null
 
-/** 예산·자금 화면 도구(… 메뉴): 초기값 가져오기(한 번만 쓰는 관리 기능), 이전 예산표(보관용 원본) */
+/** 결혼식 준비·자금 현황 화면 도구(… 메뉴): 초기값 가져오기(한 번만 쓰는 관리 기능), 이전 예산표(보관용 원본) */
 export function MoneyTools({ data, update, toast, tool, setTool, onSeeded }: ViewProps & { tool: MoneyTool; setTool: (t: MoneyTool) => void; onSeeded: () => void }) {
   const fileRef = useRef<HTMLInputElement>(null)
   const [report, setReport] = useState<SeedReport | null>(null)

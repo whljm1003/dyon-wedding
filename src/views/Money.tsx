@@ -1,5 +1,5 @@
 import { AlertTriangle, Check, CircleDashed, Minus, Pencil, X } from 'lucide-react'
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
@@ -15,6 +15,9 @@ import { fmtWon, isBlank, won } from '../lib/money'
 import { monthLabeler, monthOf, monthText, todayStr } from '../lib/months'
 import { RANGES } from '../lib/validate'
 import type { FinanceData, Payer, WonOrBlank } from '../lib/types'
+import { TaskList } from '../components/AreaSections'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { AREAS, AREA_LABEL, areaSummary } from '../lib/areas'
 import type { ViewProps } from './types'
 
 export const PAYER_LABEL: Record<Payer, string> = { groom: '신랑', bride: '신부', both: '같이' }
@@ -23,6 +26,18 @@ const PEOPLE = [['groom', '신랑'], ['bride', '신부']] as const
 /** 신랑·신부 몫 작은 줄 */
 export function SplitLine({ v, className }: { v: Split; className?: string }) {
   return <span className={cn('text-[13px] text-muted-foreground', className)}>신랑 <span className="num">{fmtWon(v.groom)}</span> · 신부 <span className="num">{fmtWon(v.bride)}</span></span>
+}
+
+/** 총 필요한 돈 아래 두 줄: "결혼식 X + 신혼여행 Y + 신혼집 Z원" / "(신혼집 보증금 N원 포함)" — 영역 카드와 같은 숫자 */
+export function NeedBreakdown({ data, houseNeed, className }: { data: ViewProps['data']; houseNeed: number; className?: string }) {
+  const today = todayStr()
+  const parts = AREAS.map((a) => ({ a, v: areaSummary(data, a, today).need }))
+  return (
+    <span className={cn('block text-[13px] text-muted-foreground', className)}>
+      <span className="block">{parts.map(({ a, v }, i) => <Fragment key={a}>{i > 0 && ' + '}<span className="whitespace-nowrap">{AREA_LABEL[a]} <span className="num">{fmtWon(v)}</span></span></Fragment>)}</span>
+      {houseNeed > 0 && <span className="block">(신혼집 보증금 <span className="num">{fmtWon(houseNeed)}</span> 포함)</span>}
+    </span>
+  )
 }
 
 /** 더 모을 돈 ⓘ: 계산식과 각 값 */
@@ -66,7 +81,7 @@ export const saveStateLabel = (st: SaveState) => STATE[st].label
 interface SaveCell { month: string; personId: 'groom' | 'bride'; actual: WonOrBlank; target: number }
 
 /** 자금: 얼마 가졌고 얼마 썼는지 — 지금 가진 돈 → 매달 저축 → 쓴 돈 내역 → 축의금 예상 */
-export function Money({ data, update, toast }: ViewProps) {
+export function Money({ data, update, toast, tab = 'saving', setTab = () => undefined }: ViewProps & { tab?: string; setTab?: (t: string) => void }) {
   const today = todayStr()
   const tm = monthOf(today)
   const f = data.finance
@@ -103,7 +118,7 @@ export function Money({ data, update, toast }: ViewProps) {
             <span><span className="whitespace-nowrap">모은 돈 <b className="num text-foreground">{fmtWon(total(s.collected))}</b></span> / <span className="whitespace-nowrap">총 필요한 돈 <b className="num text-foreground">{fmtWon(s.need)}</b></span></span>
             <b className="num text-primary">{rate}%</b>
           </div>
-          {s.houseNeed > 0 && <p className="text-[13px] text-muted-foreground"><span className="whitespace-nowrap">총 필요한 돈 = 결혼 비용 <span className="num">{fmtWon(s.need - s.houseNeed)}</span></span> + <span className="whitespace-nowrap">신혼집 보증금 <span className="num">{fmtWon(s.houseNeed)}</span></span></p>}
+          <NeedBreakdown data={data} houseNeed={s.houseNeed} />
           <div className="h-2.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label="모은 돈 비율" aria-valuenow={rate} aria-valuemin={0} aria-valuemax={100}>
             <div className="h-full rounded-full bg-primary" style={{ width: `${rate}%` }} />
           </div>
@@ -126,10 +141,19 @@ export function Money({ data, update, toast }: ViewProps) {
         <ShortageLine s={s} />
       </Card>
 
+      <Tabs value={tab} onValueChange={setTab}>
+        <TabsList aria-label="자금 현황">
+          <TabsTrigger value="saving">저축</TabsTrigger>
+          <TabsTrigger value="spent">쓴 돈</TabsTrigger>
+          <TabsTrigger value="todo">자금 할 일</TabsTrigger>
+        </TabsList>
+        <TabsContent value="saving">
       {/* 1. 지금 가진 돈 */}
       <Card className="gap-2 p-4 sm:p-5">
         <div className="flex items-center justify-between gap-2">
-          <h3 className="text-lg font-bold">지금 가진 돈</h3>
+          <h3 className="flex items-center gap-1 text-[17px] font-bold">지금 가진 돈 <InfoTip label="가진 돈 설명">{s.startCash.byPerson
+            ? <>처음 가진 돈 신랑 {fmtWon(s.startCash.groom)} · 신부 {fmtWon(s.startCash.bride)}에 저축을 더하고 낸 돈을 뺐어요.</>
+            : <>처음 가진 돈 {fmtWon(f.startCash)}을 반반으로 보고 있어요. ‘처음 가진 돈 수정’에서 신랑·신부로 나눠 넣어 주세요.</>}</InfoTip></h3>
           <Button variant="ghost" size="sm" className="px-2 text-primary" onClick={() => setEditCash(true)}><Pencil className="size-4" />처음 가진 돈 수정</Button>
         </div>
         <div className="divide-y">
@@ -146,17 +170,13 @@ export function Money({ data, update, toast }: ViewProps) {
             <span className="text-muted-foreground">합계</span><b className="num">{fmtWon(total(s.cash) + total(s.homeCash))}</b>
           </div>
         </div>
-        <p className="text-[13px] text-muted-foreground">
-          {s.startCash.byPerson
-            ? <>처음 가진 돈 신랑 <span className="num">{fmtWon(s.startCash.groom)}</span> · 신부 <span className="num">{fmtWon(s.startCash.bride)}</span>에 저축을 더하고 낸 돈을 뺐어요.</>
-            : <>처음 가진 돈 {fmtWon(f.startCash)}을 반반으로 보고 있어요. ‘처음 가진 돈 수정’에서 신랑·신부로 나눠 넣어 주세요.</>}
-        </p>
+
       </Card>
 
       {/* 2. 매달 저축: 달 × 신랑·신부, 칸을 눌러 실제 넣은 돈 기록 */}
       <Card className="gap-2 p-4 sm:p-5">
         <div className="flex items-center justify-between gap-2">
-          <h3 className="text-lg font-bold">매달 저축</h3>
+          <h3 className="text-[17px] font-bold">매달 저축</h3>
           <Button variant="ghost" size="sm" className="px-2 text-primary" onClick={() => setEditPlan(true)}><Pencil className="size-4" />저축 계획 수정</Button>
         </div>
         {planGap.length > 0 && (
@@ -166,7 +186,6 @@ export function Money({ data, update, toast }: ViewProps) {
             ))}
           </div>
         )}
-        <p className="text-[13px] text-muted-foreground">칸을 눌러 실제로 넣은 돈을 적어요. 흐린 숫자는 목표예요.</p>
         {months.length === 0 ? <EmptyState title="저축 계획이 없어요">‘저축 계획 수정’에서 시작 달과 기간을 넣어 주세요.</EmptyState> : (
           <table className="w-full table-fixed text-[14px]">
             <thead>
@@ -178,23 +197,19 @@ export function Money({ data, update, toast }: ViewProps) {
               </tr>
             </thead>
             <tbody className="divide-y">
-              {months.map((m) => (
+              {months.filter((m) => PEOPLE.some(([pid]) => saveTarget(f, pid, m) > 0 || saveActual(f, pid, m) !== '')).map((m) => (
                 <tr key={m} className={cn(m === tm && 'bg-accent/50')}>
                   <td className="py-1.5 font-semibold">{label(m)}{m === tm && <span className="block text-[12px] font-normal text-primary">이번 달</span>}</td>
                   {PEOPLE.map(([pid, name]) => {
                     const target = saveTarget(f, pid, m)
                     const actual = saveActual(f, pid, m)
                     const st = STATE[saveState(target, actual, m, tm)]
-                    const Icon = st.icon
+                    // 넣은 달은 진한 금액 + ✓, 아직이면 계획 금액만 흐리게
                     return (
                       <td key={pid} className="py-1">
                         <button type="button" onClick={() => setCell({ month: m, personId: pid, actual, target })} aria-label={`${label(m)} ${name} 저축 기록 · ${st.label}`}
                           className="flex min-h-11 w-full items-center gap-1 rounded-md px-1 text-left hover:bg-muted">
-                          <Icon className={cn('size-4 shrink-0', st.cls)} aria-hidden />
-                          <span className="min-w-0">
-                            {actual !== '' ? <b className="num block">{fmtWon(actual)}</b> : <span className="num block text-muted-foreground/70">{target ? fmtWon(target) : '—'}</span>}
-                            <span className={cn('block text-[11.5px] leading-tight', st.cls)}>{st.label}</span>
-                          </span>
+                          {actual !== '' ? <><b className="num">{fmtWon(actual)}</b><Check className="size-4 shrink-0 text-success" aria-hidden /></> : <span className="num text-muted-foreground/60">{target ? fmtWon(target) : '—'}</span>}
                         </button>
                       </td>
                     )
@@ -220,28 +235,10 @@ export function Money({ data, update, toast }: ViewProps) {
         )}
       </Card>
 
-      {/* 3. 쓴 돈 내역 */}
-      <Card className="gap-2 p-4 sm:p-5">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h3 className="text-lg font-bold">쓴 돈 내역</h3>
-          <span className="text-sm text-muted-foreground">지금까지 쓴 돈 <b className="num text-foreground">{fmtWon(total(s.spent))}</b></span>
-        </div>
-        <SplitLine v={s.spent} />
-        <div className="divide-y">
-          {paid.length === 0 && <EmptyState title="아직 쓴 돈이 없어요">예산에서 결제를 ‘냈어요’로 표시하면 여기에 쌓여요.</EmptyState>}
-          {paid.map(({ item, payment, date }) => (
-            <ListRow key={payment.id} onOpen={() => setOpenItem(item.id)} title={`${item.name} ${payment.kind}`}
-              meta={<><span>{date ? formatKoDate(date) : '날짜 기록 없음'}</span><span>· {catName(item.categoryId)}</span><Pill tone={payment.paidBy === 'groom' ? 'info' : payment.paidBy === 'bride' ? 'primary' : 'neutral'}>{PAYER_LABEL[payment.paidBy ?? 'both']}</Pill></>}
-              right={<b className="text-base">{fmtWon(payment.amount)}</b>} />
-          ))}
-        </div>
-        <p className="text-[13px] text-muted-foreground">결제를 ‘냈어요’로 표시하면 날짜순으로 쌓여요. 줄을 누르면 그 항목이 열려요.</p>
-      </Card>
-
       {/* 4. 축의금 예상 */}
       <Card className="gap-2 p-4 sm:p-5">
         <div className="flex items-center justify-between gap-2">
-          <h3 className="text-lg font-bold">축의금 예상</h3>
+          <h3 className="text-[17px] font-bold">축의금 예상</h3>
           <Button variant="ghost" size="sm" className="px-2 text-primary" onClick={() => setEditGift(true)}><Pencil className="size-4" />수정</Button>
         </div>
         <div className="flex flex-wrap items-baseline justify-between gap-x-3">
@@ -250,6 +247,29 @@ export function Money({ data, update, toast }: ViewProps) {
         </div>
         {s.giftExpected !== s.gift && <p className="text-[13px] text-muted-foreground">받은 축의금은 가진 돈에 들어 있어요. 아직 안 받은 예상 {fmtWon(s.gift)}</p>}
       </Card>
+        </TabsContent>
+        <TabsContent value="spent">
+      {/* 3. 쓴 돈 내역 */}
+      <Card className="gap-2 p-4 sm:p-5">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h3 className="text-[17px] font-bold">쓴 돈 내역</h3>
+          <span className="text-sm text-muted-foreground">지금까지 쓴 돈 <b className="num text-foreground">{fmtWon(total(s.spent))}</b></span>
+        </div>
+        <SplitLine v={s.spent} />
+        <div className="divide-y">
+          {paid.length === 0 && <EmptyState title="아직 쓴 돈이 없어요">비용에서 결제를 ‘냈어요’로 표시하면 여기에 쌓여요.</EmptyState>}
+          {paid.map(({ item, payment, date }) => (
+            <ListRow key={payment.id} onOpen={() => setOpenItem(item.id)} title={`${item.name} ${payment.kind}`}
+              meta={<><span>{date ? formatKoDate(date) : '날짜 기록 없음'}</span><span>· {catName(item.categoryId)}</span><Pill tone={payment.paidBy === 'groom' ? 'info' : payment.paidBy === 'bride' ? 'primary' : 'neutral'}>{PAYER_LABEL[payment.paidBy ?? 'both']}</Pill></>}
+              right={<b className="text-base">{fmtWon(payment.amount)}</b>} />
+          ))}
+        </div>
+      </Card>
+        </TabsContent>
+        <TabsContent value="todo">
+          <TaskList data={data} update={update} toast={toast} area={null} title="자금 할 일" />
+        </TabsContent>
+      </Tabs>
 
       {/* 처음 가진 돈(신랑·신부) + 더 모을 돈 나누는 비율 */}
       <EntitySheet<FinanceData> open={editCash} onOpenChange={setEditCash} value={f} startInEdit title="처음 가진 돈" view={null}

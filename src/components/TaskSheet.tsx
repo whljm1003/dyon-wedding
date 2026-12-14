@@ -1,12 +1,13 @@
 import { useState } from 'react'
-import { monthOf } from '../lib/months'
+import { monthOf, todayStr } from '../lib/months'
+import { scheduleText } from '../lib/areas'
 import { MONTHS, monthLabel, STATUSES, TASK_CATEGORIES } from '../lib/defaults'
-import { formatKoDate } from '../lib/dates'
 import { checkText } from '../lib/validate'
 import type { PlannerData, Task } from '../lib/types'
 import { DetailList, EntitySheet } from './EntitySheet'
 import { DateInput, MonthSelect, SelectBox, TextInput } from './form'
-import { PriorityPill, StatusPill } from './status'
+import { Pill, PriorityPill } from './status'
+import { Button } from '@/components/ui/button'
 import { Check } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { TaskKind } from '../lib/types'
@@ -29,28 +30,28 @@ export function KindPicker<K extends string = TaskKind>({ value, onChange, optio
 export const blankTask = (month: string): Task => ({ id: '', month, category: TASK_CATEGORIES[0], name: '', priority: '보통', status: '미확인', due: '', notes: '' })
 
 /** 할 일 상세 → 편집. task.id가 비어 있으면 새 할 일 */
-export function TaskSheet({ task, open, onOpenChange, update, onCreate }: {
+export function TaskSheet({ task, open, onOpenChange, update, onCreate, onSkip }: {
   task: Task
   open: boolean
   onOpenChange: (o: boolean) => void
   update: (fn: (d: PlannerData) => void) => void
   onCreate?: (t: Task) => void
+  /** '안 해도 됨' (되돌리기 토스트는 부르는 쪽에서) */
+  onSkip?: () => void
 }) {
   const isNew = !task.id
   return (
     <EntitySheet<Task>
       open={open} onOpenChange={onOpenChange} value={task} startInEdit={isNew}
       title={isNew ? (task.kind === '정할 일' ? '정할 일 추가' : '할 일 추가') : task.name}
-      badges={isNew ? undefined : <><StatusPill status={task.status} /><PriorityPill priority={task.priority} /></>}
+      badges={isNew ? undefined : <>{task.status === '완료' && <Pill tone="success">끝남</Pill>}{task.status === '해당 없음' && <Pill tone="neutral">안 해도 됨</Pill>}{task.priority === '최우선' && <PriorityPill priority={task.priority} />}</>}
       view={
         <DetailList rows={[
           ['종류', task.kind ?? '할 일'],
           ...(task.kind === '정할 일' ? [['정한 내용', task.status === '완료' ? (task.decision || '정했어요') : '아직 안 정했어요'] as [string, string]] : []),
-          ['월', monthLabel(task.month)],
+          ['일정', scheduleText(task, todayStr())],
           ['분류', task.category],
           ['우선순위', task.priority],
-          ['상태', task.status],
-          ['마감일', task.due ? formatKoDate(task.due) : ''],
           ['메모', task.notes],
         ]} />
       }
@@ -63,6 +64,7 @@ export function TaskSheet({ task, open, onOpenChange, update, onCreate }: {
       }}
       onDelete={isNew ? undefined : () => update((x) => { x.tasks = x.tasks.filter((t) => t.id !== task.id) })}
       deleteConfirm={`‘${task.name}’ 할 일을 삭제해요.`}
+      viewFooter={onSkip && task.status !== '해당 없음' && task.status !== '완료' ? <Button type="button" variant="ghost" onClick={() => { onSkip(); onOpenChange(false) }}>안 해도 됨</Button> : undefined}
     />
   )
 }
@@ -84,14 +86,14 @@ function TaskEditFields({ d, set }: { d: Task; set: (fn: (x: Task) => Task) => v
       {d.kind === '정할 일' && d.status === '완료' && <TextInput label="정한 내용" max={100} value={d.decision ?? ''} onChange={(v) => set((x) => ({ ...x, decision: v }))} />}
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
-          <MonthSelect label="월" value={d.month} onChange={(v) => { setMonthTouched(true); setAutoMonth(''); set((x) => ({ ...x, month: v })) }} months={MONTHS} />
-          {autoMonth && <p className="mt-1 text-[13px] text-muted-foreground">마감일에 맞춰 {monthLabel(autoMonth)}로 바꿨어요</p>}
+          <MonthSelect label="일정 (달)" value={d.month} onChange={(v) => { setMonthTouched(true); setAutoMonth(''); set((x) => ({ ...x, month: v })) }} months={MONTHS} />
+          {autoMonth && <p className="mt-1 text-[13px] text-muted-foreground">날짜에 맞춰 {monthLabel(autoMonth)}로 바꿨어요</p>}
         </div>
         <SelectBox label="분류" value={d.category} onChange={(v) => set((x) => ({ ...x, category: v }))} options={TASK_CATEGORIES} />
         <SelectBox label="우선순위" value={d.priority} onChange={(v) => set((x) => ({ ...x, priority: v }))} options={['최우선', '높음', '보통']} />
         <SelectBox label="상태" value={d.status} onChange={(v) => set((x) => ({ ...x, status: v }))} options={STATUSES} />
       </div>
-      <DateInput label="마감일" value={d.due} onChange={onDue} />
+      <DateInput label="일정 (날짜)" value={d.due} onChange={onDue} />
       <TextInput label="메모" max={200} value={d.notes} onChange={(v) => set((x) => ({ ...x, notes: v }))} />
     </>
   )

@@ -1,24 +1,24 @@
-import { AlertTriangle, Pencil, Plus } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { Plus } from 'lucide-react'
+import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { Callout, EmptyState } from '../components/common'
-import { Card } from '@/components/ui/card'
+import { Callout } from '../components/common'
 import { DetailList, EntitySheet, ListRow, PanelSheet } from '../components/EntitySheet'
 import { IntInput, MoneyInput, SelectBox, TextInput } from '../components/form'
 import { ItemSheet } from '../components/ItemSheet'
-import { Pill, StatusPill } from '../components/status'
+import { StatusPill } from '../components/status'
 import { STATUSES } from '../lib/defaults'
-import { budgetTotals, itemAmounts, MISC_CATEGORY_ID, type CategorySummary } from '../lib/finance/budget'
-import { formatKoDate } from '../lib/dates'
+import { budgetTotals, itemAmounts } from '../lib/finance/budget'
 import { sum, uid } from '../lib/format'
 import { fmtWon, isBlank } from '../lib/money'
-import { todayStr } from '../lib/months'
-import { HOME_CATEGORY, homeItem } from '../lib/home'
+import { homeItem } from '../lib/home'
 import { guestExtra } from '../lib/guests'
-import { moneySummary, total } from '../lib/finance/people'
 import { checkText } from '../lib/validate'
 import type { BudgetCategory, BudgetData, BudgetItem, Num, VenueItem } from '../lib/types'
+import { AreaCost, ChecklistGroups, OpenRow, TaskList } from '../components/AreaSections'
+import { Vendors } from './Vendors'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Checklist } from '../components/Checklist'
 import type { ViewProps } from './types'
 
 /** 예식장 계약서에서 확인할 것 (예전 대시보드 목록) */
@@ -26,35 +26,25 @@ const CONTRACT_CHECKS = [
   ['본식 촬영 800,000원', '예식장 합계에 포함되는지 확인'],
   ['우천 대책', '캐노피·몽골텐트 수량과 설치비 확인'],
   ['식사 150명', '보증 인원·음료 포함 여부 확인'],
-  ['전세', '보증금·대출은 신혼집 화면에서 관리'],
+  ['전세', '보증금·대출은 신혼집 준비에서 관리'],
 ]
 
 
-const newItem = (categoryId: string): BudgetItem => ({
-  id: '', categoryId, name: '', order: 0, target: '', estimate: '', contract: '',
-  confirmed: false, undecided: false, coveredByVenue: false, vendorId: '', payments: [], status: '미확인', notes: '',
-})
 const blankVenue = (): VenueItem => ({ id: '', name: '', unit: '', qty: '', amount: '', status: '미확인', notes: '' })
 
-/** 다음 미결제 결제일 */
-function nextDue(i: BudgetItem): string {
-  return i.payments.filter((p) => !p.paid && p.dueDate).map((p) => p.dueDate).sort()[0] ?? ''
-}
-
-export function Wedding({ data, update, toast, openSeed, focusItem, clearFocusItem }: ViewProps & { openSeed: () => void; focusItem?: string | null; clearFocusItem?: () => void }) {
+/** 결혼식 준비: 탭 할 일(일정 한 목록 + 업체 계약 전 확인) | 비용(대분류 줄 → 시트) | 업체 */
+export function Wedding({ data, update, toast, openSeed, tab, setTab, tool, clearTool }: ViewProps & { openSeed: () => void; tab: string; setTab: (t: string) => void; tool?: string | null; clearTool?: () => void }) {
   const [openItem, setOpenItem] = useState<{ id: string; draft?: BudgetItem } | null>(null)
-  // 다른 화면에서 이 항목을 열어 달라고 왔으면 한 번 연다
-  useEffect(() => { if (focusItem) { setOpenItem({ id: focusItem }); clearFocusItem?.() } }, [focusItem]) // eslint-disable-line react-hooks/exhaustive-deps
   const [openCat, setOpenCat] = useState<string | null>(null)
   const [openVenue, setOpenVenue] = useState<VenueItem | null>(null)
-  const [editTarget, setEditTarget] = useState(false)
+  // 화면 ⋯ → 결혼 비용 목표
+  const editTarget = tool === 'target'
+  const setEditTarget = (o: boolean) => { if (!o) clearTool?.() }
   const b = data.budget
   const t = budgetTotals(b)
-  const needsCheck = b.items.filter((i) => i.needsCheck || i.payments.some((p) => p.needsCheck))
   const noAmounts = isBlank(b.targetTotal) && b.categories.every((c) => isBlank(c.saving) && isBlank(c.adjusted))
   const venueSum = sum(data.venue, (x) => x.amount)
   const venueItem = b.items.find((i) => i.id === 'i-venue')
-  const [openCatList, setOpenCatList] = useState<string | null>(null)
   const [venueList, setVenueList] = useState(false)
   const [editGuests, setEditGuests] = useState(false)
   const gx = guestExtra(data)
@@ -71,14 +61,11 @@ export function Wedding({ data, update, toast, openSeed, focusItem, clearFocusIt
     toast('저장했어요')
   }
 
-  const s = moneySummary(data, todayStr())
   const house = homeItem(data)
   const houseAmount = house ? itemAmounts(house).effective : 0
-  // 목표 예산은 결혼 비용만(신혼집 전세 자기부담 제외)과 비교
+  // 목표 예산은 결혼 비용만(신혼집 전세 자기부담 제외)과 비교 — 예전 예산 화면과 같은 기준
   const weddingExpected = t.expected - houseAmount
   const overTarget = t.hasTarget ? weddingExpected - t.targetTotal : 0
-  const cats = t.categories.filter((c) => c.category.id !== MISC_CATEGORY_ID || c.items.length > 0)
-  const catCur = openCatList ? t.categories.find((c) => c.category.id === openCatList) : undefined
 
   return (
     <>
@@ -88,79 +75,33 @@ export function Wedding({ data, update, toast, openSeed, focusItem, clearFocusIt
         </Callout>
       )}
 
-      {/* 머리: 총 필요한 돈 하나 + 그중 쓴 돈 / 앞으로 쓸 돈 */}
-      <Card className="gap-2 p-4 sm:p-5">
-        <div className="text-[15px] font-semibold text-muted-foreground">총 필요한 돈</div>
-        <b className="num text-[1.75rem] leading-tight font-bold tracking-tight sm:text-[2rem]">{fmtWon(s.need)}</b>
-        {s.houseNeed > 0 && <p className="text-[13px] text-muted-foreground"><span className="whitespace-nowrap">결혼 비용 <span className="num">{fmtWon(s.need - s.houseNeed)}</span></span> + <span className="whitespace-nowrap">신혼집 보증금 <span className="num">{fmtWon(s.houseNeed)}</span></span></p>}
-        <p className="flex flex-wrap gap-x-3 gap-y-0.5 text-[15px] text-muted-foreground">
-          <span>지금까지 쓴 돈 <b className="num text-foreground">{fmtWon(total(s.spent))}</b></span>
-          <span>앞으로 쓸 돈 <b className="num text-foreground">{fmtWon(total(s.future))}</b></span>
-        </p>
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2 text-sm text-muted-foreground">
-          <span>{t.hasTarget
-            ? <>결혼 비용 목표 <span className="num">{fmtWon(t.targetTotal)}</span>{houseAmount > 0 && ' (신혼집 전세 제외)'} · <b className={cn('num', overTarget > 0 ? 'text-warning' : 'text-success')}>{overTarget > 0 ? `${fmtWon(overTarget)} 넘어요` : `${fmtWon(-overTarget)} 남아요`}</b></>
-            : '결혼 비용 목표를 정하지 않았어요'}</span>
-          <Button variant="ghost" size="sm" className="px-2 text-primary" onClick={() => setEditTarget(true)}>목표 수정</Button>
-        </div>
-      </Card>
+      <Tabs value={tab} onValueChange={setTab}>
+        <TabsList aria-label="결혼식 준비">
+          <TabsTrigger value="todo">할 일</TabsTrigger>
+          <TabsTrigger value="cost">비용</TabsTrigger>
+          <TabsTrigger value="vendors">업체</TabsTrigger>
+        </TabsList>
+        <TabsContent value="todo">
+          <TaskList data={data} update={update} toast={toast} area="wedding" />
+          <ChecklistGroups groups={[{
+            key: 'vendor-checks', name: '업체 계약 전 확인', done: data.checks.filter((_, i) => data.checkDone[i]).length, total: data.checks.length,
+            content: <Checklist items={data.checks.map((name, i) => ({ id: String(i), name, done: !!data.checkDone[i] }))} addLabel="확인할 것 추가"
+              onToggle={(id, v) => update((d) => { d.checkDone[Number(id)] = v })}
+              onSave={(r) => update((d) => { d.checks[Number(r.id)] = r.name })}
+              onDelete={(id) => update((d) => { d.checks.splice(Number(id), 1); d.checkDone.splice(Number(id), 1) })}
+              onAdd={(name) => update((d) => { d.checks.push(name); d.checkDone[d.checks.length - 1] = false })} />,
+          }]} />
+        </TabsContent>
+        <TabsContent value="cost">
+          <AreaCost data={data} update={update} toast={toast} area="wedding" onEditBudget={setOpenCat}
+            categoryExtra={(id) => id === 'c-ceremony' ? <div className="border-t"><OpenRow title={`예식장 계약서 세부 ${data.venue.length}개`} value={fmtWon(venueSum)} onClick={() => setVenueList(true)} /></div> : null} />
+        </TabsContent>
+        <TabsContent value="vendors">
+          <Vendors data={data} update={update} toast={toast} openItem={(id) => setOpenItem({ id })} />
+        </TabsContent>
+      </Tabs>
 
-      {needsCheck.length > 0 && (
-        <button type="button" onClick={() => setOpenItem({ id: needsCheck[0].id })}
-          className="flex min-h-12 items-center justify-between gap-2 rounded-xl bg-warning-soft px-4 text-left text-[15px] font-medium text-warning">
-          <span className="flex items-center gap-2"><AlertTriangle className="size-4 shrink-0" aria-hidden />확인할 항목 {needsCheck.length}개 · {needsCheck.map((i) => i.name).join(', ')}</span>
-          <span className="shrink-0 font-semibold">확인 ›</span>
-        </button>
-      )}
-
-      {/* 어디에 얼마를: 대분류 한 줄씩(이름 — 금액), 누르면 세부 항목 */}
-      <Card className="gap-0 p-0">
-        <div className="flex items-center justify-between gap-2 px-4 pt-4 pb-2 sm:px-5">
-          <h3 className="text-lg font-bold">어디에 얼마를 쓸지</h3>
-        </div>
-        <div className="divide-y border-t">
-          {cats.map((c) => {
-            const over = c.hasAdjusted && c.over > 0
-            const contracted = c.items.some((i) => !isBlank(i.contract))
-            return (
-              <button key={c.category.id} type="button" onClick={() => setOpenCatList(c.category.id)}
-                className="group/cat flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-muted/50 sm:px-5">
-                <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="text-[16px] font-semibold group-hover/cat:text-primary">{c.category.name}</span>
-                  {contracted && <Pill tone="success">계약</Pill>}
-                  {over && <Pill tone="danger">{fmtWon(c.over)} 초과</Pill>}
-                </span>
-                <span className="grid shrink-0 justify-items-end sm:flex sm:items-center sm:gap-3">
-                  <b className="num text-[16px]">{fmtWon(c.expected)}</b>
-                  <span className="text-[13px] font-semibold text-primary sm:text-sm">자세히 ›</span>
-                </span>
-              </button>
-            )
-          })}
-          <button type="button" onClick={() => setVenueList(true)} className="group/cat flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-muted/50 sm:px-5">
-            <span className="min-w-0 flex-1 text-[15px] text-muted-foreground group-hover/cat:text-primary">예식장 계약서 세부 {data.venue.length}개 <span className="text-[13px]">(본식 금액의 내역)</span></span>
-            <span className="grid shrink-0 justify-items-end sm:flex sm:items-center sm:gap-3">
-              <span className="num text-[15px] text-muted-foreground">{fmtWon(venueSum)}</span>
-              <span className="text-[13px] font-semibold text-primary sm:text-sm">자세히 ›</span>
-            </span>
-          </button>
-        </div>
-      </Card>
-
-      {catCur && (
-        <PanelSheet open onOpenChange={(o) => !o && setOpenCatList(null)} title={catCur.category.name}
-          description={<>예상 {fmtWon(catCur.expected)}{catCur.hasAdjusted && <> · 예산 {fmtWon(catCur.adjusted)}</>}{catCur.paid > 0 && <> · 쓴 돈 {fmtWon(catCur.paid)}</>}</>}>
-          <CategoryItems c={catCur} data={data}
-            onEdit={() => setOpenCat(catCur.category.id)}
-            onOpen={(it) => setOpenItem({ id: it.id })}
-            onAdd={() => setOpenItem({ id: '', draft: newItem(catCur.category.id) })}
-            venueNote={catCur.category.id === 'c-ceremony' && venueSum > 0
-              ? `예식장 계약서 항목 합계 ${fmtWon(venueSum)}${venueItem && itemAmounts(venueItem).base ? ` · 본식 금액과 차이 ${fmtWon(itemAmounts(venueItem).base - venueSum)}` : ''}`
-              : ''} />
-        </PanelSheet>
-      )}
-
-      <PanelSheet open={venueList} onOpenChange={setVenueList} title="예식장 계약서 세부" description={<>본식 금액의 세부 내역이에요(합계에 따로 더하지 않아요) · 합계 {fmtWon(venueSum)}</>}>
+      <PanelSheet open={venueList} onOpenChange={setVenueList} title="예식장 계약서 세부" description={<>합계 {fmtWon(venueSum)}{venueItem && itemAmounts(venueItem).base ? <> · 본식 금액과 차이 {fmtWon(itemAmounts(venueItem).base - venueSum)}</> : null}</>}>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/60 px-3 py-2 text-[15px]">
           <span><span className="whitespace-nowrap">하객 <b className="num">{gx.guests}명</b></span> · <span className="whitespace-nowrap">계약 인원 <b className="num">{gx.contract || '—'}명</b></span>{gx.total > 0 && <span className="block text-[13px] text-muted-foreground">{gx.extra}명분은 계약서에 더하지 않고 ‘하객 추가분(계약 외, 예상)’ {fmtWon(gx.total)}으로 따로 잡아요</span>}</span>
           <Button variant="outline" size="sm" className="bg-card" onClick={() => setEditGuests(true)}>인원 수정</Button>
@@ -186,7 +127,7 @@ export function Wedding({ data, update, toast, openSeed, focusItem, clearFocusIt
       )}
 
       {cat && (
-        <EntitySheet<BudgetCategory> open onOpenChange={(o) => !o && setOpenCat(null)} value={cat} startInEdit title={`${cat.name} 예산 수정`} view={null}
+        <EntitySheet<BudgetCategory> open onOpenChange={(o) => !o && setOpenCat(null)} value={cat} startInEdit title={`${cat.name} 예산`} view={null}
           description={`절약형 ${fmtWon(cat.saving)} · 기존 ${fmtWon(cat.base)}`}
           edit={(d, set, valid) => <>
             <MoneyInput label="이 대분류 예산" value={d.adjusted} onChange={(v) => set((x) => ({ ...x, adjusted: v }))} onValidity={valid('adj')} />
@@ -209,7 +150,8 @@ export function Wedding({ data, update, toast, openSeed, focusItem, clearFocusIt
         </div>}
         onSave={(d) => { update((x) => { x.finance.gift.guests = d.guests; x.budget.venueGuests = d.contract }); toast('저장했어요') }} />
 
-      <EntitySheet<BudgetData> open={editTarget} onOpenChange={setEditTarget} value={b} startInEdit title="전체 목표 예산 수정" view={null}
+      <EntitySheet<BudgetData> open={editTarget} onOpenChange={setEditTarget} value={b} startInEdit title="결혼 비용 목표" view={null}
+        description={t.hasTarget ? `결혼 비용(보증금 제외) ${fmtWon(weddingExpected)} · 목표보다 ${overTarget > 0 ? `${fmtWon(overTarget)} 넘어요` : `${fmtWon(-overTarget)} 남아요`}` : `결혼 비용(보증금 제외) ${fmtWon(weddingExpected)}`}
         edit={(d, set, valid) => <>
           <MoneyInput label="전체 목표 예산" value={d.targetTotal} onChange={(v) => set((x) => ({ ...x, targetTotal: v }))} onValidity={valid('t')} />
           {b.benchmarks.length > 0 && <div className="grid gap-2">
@@ -252,48 +194,5 @@ export function Wedding({ data, update, toast, openSeed, focusItem, clearFocusIt
           deleteConfirm={`‘${venueCur.name}’ 계약서 항목을 삭제해요.`} />
       )}
     </>
-  )
-}
-
-function CategoryItems({ c, data, onEdit, onOpen, onAdd, venueNote }: {
-  c: CategorySummary; data: ViewProps['data']; onEdit: () => void; onOpen: (item: BudgetItem) => void; onAdd: () => void; venueNote: string
-}) {
-  const today = todayStr()
-  const isHome = c.category.id === HOME_CATEGORY
-  return (
-    <div className="grid gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-sm text-muted-foreground">항목을 누르면 상세와 결제 일정이 열려요.</span>
-        {!isHome && <Button variant="outline" size="sm" onClick={onEdit}><Pencil className="size-4" />예산 수정</Button>}
-      </div>
-      {isHome && <p className="text-sm text-muted-foreground">전세보증금 중 대출이 아닌 부분이에요. 금액·날짜는 신혼집 화면에서 바꿔요.</p>}
-      {venueNote && <p className="text-sm text-muted-foreground">{venueNote}</p>}
-      {c.category.detailLater && <p className="text-sm text-muted-foreground">세부 항목은 나중에 정해요. 지금은 대분류 전체 예산만 관리해요.</p>}
-      <div className="divide-y">
-        {c.items.map((i) => {
-          const a = itemAmounts(i)
-          const shown = !isBlank(i.contract) ? i.contract : !isBlank(i.estimate) ? i.estimate : i.target
-          const check = i.needsCheck || i.payments.some((p) => p.needsCheck)
-          const nd = nextDue(i)
-          return (
-            <ListRow key={i.id} onOpen={() => onOpen(i)} title={i.name} dim={a.excluded}
-              meta={<>
-                {!isBlank(i.contract) && <Pill tone="success">계약</Pill>}
-                {i.undecided && <Pill tone="neutral">할지 미정</Pill>}
-                {a.excluded && <Pill tone="neutral">본식 포함</Pill>}
-                {check && <Pill tone="warning" icon={AlertTriangle}>확인 필요</Pill>}
-                {i.linked === 'guestExtra' && <><Pill tone="warning">계약 전 예상 · 예식장과 확정 필요</Pill>
-                  {guestExtra(data).lines.map((l) => <span key={l.name} className="block w-full">{l.name} {fmtWon(l.unit)} × {l.qty} = {fmtWon(l.amount)}</span>)}</>}
-                {nd && <span className={cn(nd < today && 'font-semibold text-destructive')}>다음 결제 {formatKoDate(nd, { year: false, weekday: false })}</span>}
-                {!nd && a.paid > 0 && a.remaining === 0 && <Pill tone="success">결제 끝</Pill>}
-              </>}
-              right={<><b className="text-base">{fmtWon(shown)}</b>{a.remaining > 0 && a.paid > 0 && <div className="num text-[13px] text-muted-foreground">남은 {fmtWon(a.remaining)}</div>}</>} />
-          )
-        })}
-        {c.items.length === 0 && <EmptyState title="항목이 없어요">아래 버튼으로 추가하세요.</EmptyState>}
-      </div>
-      {!isHome && <Button variant="ghost" className="justify-self-start px-2 text-primary" onClick={onAdd}><Plus className="size-5" />항목 추가</Button>}
-      {data.budget.items.length === 0 && null}
-    </div>
   )
 }

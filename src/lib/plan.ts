@@ -1,5 +1,6 @@
 import { daysBetween, monthOf } from './months'
 import { isOverdueTask } from './tasks'
+import { isLate, scheduleKey, scheduleMonth } from './areas'
 import { loanStep } from './home'
 import { listPayments, undatedRemaining } from './finance/payments'
 import type { BudgetData, BudgetItem, Payment, PlannerData, Task } from './types'
@@ -34,11 +35,14 @@ export function monthPlan(d: Pick<PlannerData, 'budget' | 'tasks' | 'trip' | 'ho
   // 신혼집 자기부담금은 이미 마련한 돈이라 날짜 없이 '쓸 돈'에 띄우지 않는다(대신 할 일 '날짜 넣기')
   if (isThis) for (const u of undatedToShow(d.budget)) spend.push({ type: 'undated', item: u.item, kind: u.kind, amount: u.amount })
 
-  const decide: DecideEntry[] = d.tasks.filter((t) => t.kind === '정할 일' && t.month === month && open(t)).map((task) => ({ type: 'task' as const, task }))
+  // 할 일·정할 일은 일정(날짜, 없으면 달)으로 그 달에 넣는다. 이번 달에는 지난 일정인데 안 끝난 것도 맨 위에(세 영역 + 자금)
+  const inMonth = (t: Task) => open(t) && t.status !== '해당 없음' && (scheduleMonth(t) === month || (isThis && isLate(t, today)))
+  const late = (a: Task, b: Task) => Number(isLate(b, today)) - Number(isLate(a, today)) || scheduleKey(a).localeCompare(scheduleKey(b))
+  const decide: DecideEntry[] = d.tasks.filter((t) => t.kind === '정할 일' && inMonth(t)).sort(late).map((task) => ({ type: 'task' as const, task }))
   const tripDue = d.trip.decideBy
   if (!d.trip.chosenId && tripDue && (monthOf(tripDue) === month || (isThis && monthOf(tripDue) < tm))) decide.push({ type: 'trip', due: tripDue })
 
-  const todo: TodoEntry[] = d.tasks.filter((t) => t.kind !== '정할 일' && t.month === month && open(t)).map((task) => ({ type: 'task' as const, task }))
+  const todo: TodoEntry[] = d.tasks.filter((t) => t.kind !== '정할 일' && inMonth(t)).sort(late).map((task) => ({ type: 'task' as const, task }))
   // 전세대출: 승인 전이고 잔금일이 2달 안이면 이번 달 할 일로
   const bal = d.homeFund.balanceDate
   if (isThis && bal && !LOAN_DONE.includes(loanStep(d.homeFund.loanStatus)) && daysBetween(today, bal) <= 61) todo.unshift({ type: 'loan', balanceDate: bal })

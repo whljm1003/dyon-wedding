@@ -17,27 +17,30 @@ interface Draft { kind: AddKind; name: string; month: string; category: string; 
 const NEW_ITEM = '__new__'
 
 /** 대시보드 '+ 추가': 쓸 돈(대분류의 결제 일정) / 정할 일 / 할 일(체크리스트) */
-export function AddPlanSheet({ data, month, open, onOpenChange, update, toast, initialKind = '할 일' }: {
+export function AddPlanSheet({ data, month, open, onOpenChange, update, toast, initialKind = '할 일', initialCategory, kinds = ['쓸 돈', '정할 일', '할 일'] }: {
   data: PlannerData; month: string; open: boolean; onOpenChange: (o: boolean) => void; initialKind?: AddKind
+  /** 영역 화면에서 열면 그 영역 분류로 미리 선택 */
+  initialCategory?: string
+  kinds?: AddKind[]
   update: (fn: (d: PlannerData) => void) => void; toast: (s: string) => void
 }) {
   const today = todayStr()
   const cats = data.budget.categories.filter((c) => c.id !== HOME_CATEGORY).sort((a, b) => a.order - b.order)
   const start: Draft = {
-    kind: initialKind, name: '', month, category: TASK_CATEGORIES[0], categoryId: cats[0]?.id ?? '', itemId: NEW_ITEM, payKind: '계약금', amount: '',
+    kind: initialKind, name: '', month, category: initialCategory ?? TASK_CATEGORIES[0], categoryId: cats[0]?.id ?? '', itemId: NEW_ITEM, payKind: '계약금', amount: '',
     date: month === monthOf(today) ? today : `${month}-01`, payer: 'both',
   }
   const itemsOf = (cid: string) => data.budget.items.filter((i) => i.categoryId === cid)
   return (
     <EntitySheet<Draft> asDialog open={open} onOpenChange={onOpenChange} value={start} startInEdit view={null} title="추가하기"
-      description={`${monthText(month)}에 쓸 돈 · 정할 일 · 할 일을 적어요`}
+      description={`${monthText(month)}에 ${kinds.join(' · ')}을 적어요`}
       validate={(d) => [
         (d.kind !== '쓸 돈' || d.itemId === NEW_ITEM) ? checkText(d.name, { required: true, max: 80, label: '이름' }).error : undefined,
-        d.kind === '쓸 돈' && (isBlank(d.amount) || won(d.amount) <= 0) ? '금액을 넣어 주세요' : undefined,
+        d.kind === '쓸 돈' && (isBlank(d.amount) || won(d.amount) === 0) ? '금액을 넣어 주세요' : undefined,
         d.kind === '쓸 돈' && !d.date ? '낼 날을 골라 주세요' : undefined,
       ].filter((x): x is string => !!x)}
       edit={(d, set, valid) => <>
-        <KindPicker<AddKind> options={['쓸 돈', '정할 일', '할 일']} value={d.kind} onChange={(k) => set((x) => ({ ...x, kind: k }))} />
+        <KindPicker<AddKind> options={kinds} value={d.kind} onChange={(k) => set((x) => ({ ...x, kind: k }))} />
         {d.kind === '쓸 돈' ? <>
           <div className="grid gap-4 sm:grid-cols-2">
             <SelectBox label="대분류" value={d.categoryId} onChange={(v) => set((x) => ({ ...x, categoryId: v, itemId: NEW_ITEM }))} options={cats.map((c) => ({ value: c.id, label: c.name }))} />

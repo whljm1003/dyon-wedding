@@ -1,6 +1,6 @@
 import { signOut } from 'firebase/auth'
 import {
-  AlertTriangle, Archive, CalendarCheck, Check, CloudOff, Download, FileUp, Home as HomeIcon, Landmark, LayoutDashboard, Loader2, Lock, MoreHorizontal, Plane, Plus, Receipt, Store, Upload, Wallet,
+  AlertTriangle, Archive, ArrowLeft, Check, CloudOff, Target, Download, FileUp, Heart, Home as HomeIcon, Landmark, LayoutDashboard, Loader2, Lock, MoreHorizontal, Plane, Upload,
   type LucideIcon,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -13,11 +13,9 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { cn } from '@/lib/utils'
 import { AppName, PageHeader } from './components/common'
 import { TAB_LABELS, VIEW_LABELS, VIEW_TITLES } from './lib/labels'
-import { AddPlanSheet } from './components/AddPlanSheet'
-import { MONTHS } from './lib/defaults'
+import { AreaSummaryLine } from './components/AreaSections'
 import { auth } from './lib/firebase'
 import { migrate } from './lib/migrate'
-import { monthOf, todayStr } from './lib/months'
 import type { PlannerData, ViewKey } from './lib/types'
 import { usePlanner } from './lib/usePlanner'
 import { applyWithCashAdjustDetail, type CashAdjustResult } from './lib/finance/cashAdjust'
@@ -31,30 +29,44 @@ import { Wedding } from './views/Wedding'
 import { PanelSheet } from './components/EntitySheet'
 import { Home } from './views/Home'
 import { Honeymoon } from './views/Honeymoon'
-import { Monthly } from './views/Monthly'
 import { Overview } from './views/Overview'
-import { Vendors } from './views/Vendors'
 
 /**
- * 메뉴는 이 배열 한 곳에서만 정한다: 화면 키(= 경로)·아이콘. 이름은 VIEW_LABELS, 경로는 hashOf(키).
- * 사이드바는 이 순서 그대로, 휴대폰 아래 탭은 앞 4개, 나머지는 '더보기'에 같은 순서로.
+ * 메뉴는 이 배열 한 곳에서만 정한다(오너 결정 2026-12-14 메뉴 4개): 화면 키(= 경로)·아이콘. 이름은 VIEW_LABELS, 경로는 hashOf(키).
+ * 사이드바와 휴대폰 아래 탭이 같은 배열을 같은 순서로 쓴다. 자금 현황(money)는 메뉴가 아니라 대시보드에서 연다.
  */
 const NAV: [ViewKey, LucideIcon][] = [
-  ['overview', LayoutDashboard], ['monthly', CalendarCheck], ['wedding', Receipt], ['funds', Wallet],
-  ['honeymoon', Plane], ['home', HomeIcon], ['vendors', Store],
+  ['overview', LayoutDashboard], ['wedding', Heart], ['honeymoon', Plane], ['home', HomeIcon],
 ]
-const TABBAR: ViewKey[] = NAV.slice(0, 4).map(([k]) => k)
-const MORE_VIEWS: ViewKey[] = NAV.slice(4).map(([k]) => k)
+/** 메뉴에서 강조할 키: 자금 현황은 대시보드 아래 화면 */
+const navOf = (v: ViewKey): ViewKey => (v === 'money' ? 'overview' : v)
 const TITLES = VIEW_TITLES
 
-const VIEW_KEYS: ViewKey[] = ['overview', 'monthly', 'wedding', 'funds', 'honeymoon', 'home', 'vendors']
-/** '#budget' → 예산, '#funds' → 자금. 예전 주소(#money·#money-spend·#money-fund·#wedding)는 예산으로 */
-export function parseHash(hash = typeof location === 'undefined' ? '' : location.hash): { view: ViewKey } {
-  const h = hash.replace(/^#/, '')
-  if (h === 'budget' || h === 'wedding' || h.startsWith('money')) return { view: 'wedding' }
-  return { view: (VIEW_KEYS as string[]).includes(h) ? (h as ViewKey) : 'overview' }
+/** 화면별 탭(첫 탭은 주소에 안 붙음): #wedding/cost 처럼 남겨 새로 고침·뒤로 가기에도 그 탭 */
+export const VIEW_TABS: Partial<Record<ViewKey, string[]>> = {
+  wedding: ['todo', 'cost', 'vendors'],
+  honeymoon: ['plan', 'todo', 'cost'],
+  home: ['contract', 'loan', 'furniture', 'move'],
+  money: ['saving', 'spent', 'todo'],
 }
-const hashOf = (v: ViewKey) => (v === 'wedding' ? '#budget' : `#${v}`)
+const firstTab = (v: ViewKey) => VIEW_TABS[v]?.[0] ?? ''
+
+/**
+ * 주소 해시 → 화면·탭. 예전 주소는 그 화면 첫 탭으로:
+ * #monthly(체크리스트) → 대시보드, #budget·#vendors → 결혼식 준비, #funds·#money* → 자금 현황, #trip → 신혼여행 준비
+ */
+export function parseHash(hash = typeof location === 'undefined' ? '' : location.hash): { view: ViewKey; tab: string } {
+  const [h, t = ''] = hash.replace(/^#/, '').split('/')
+  const view: ViewKey = h === 'wedding' || h === 'budget' || h === 'vendors' ? 'wedding'
+    : h === 'honeymoon' || h === 'trip' ? 'honeymoon'
+    : h === 'home' ? 'home'
+    : h === 'funds' || h.startsWith('money') ? 'money'
+    : 'overview'
+  const tab = h === VIEW_KEY_OF[view] && VIEW_TABS[view]?.includes(t) ? t : firstTab(view)
+  return { view, tab }
+}
+const VIEW_KEY_OF: Record<ViewKey, string> = { overview: 'overview', wedding: 'wedding', honeymoon: 'honeymoon', home: 'home', money: 'money' }
+const hashOf = (v: ViewKey, tab = '') => `#${v}${tab && tab !== firstTab(v) ? `/${tab}` : ''}`
 
 /** 저장 상태를 아이콘 배지로 */
 function SaveStatus({ status }: { status: string }) {
@@ -73,30 +85,29 @@ function SaveStatus({ status }: { status: string }) {
 
 export function Planner() {
   const { data, status, error, denied, update, replace } = usePlanner()
-  const [view, setView] = useState<ViewKey>(() => parseHash().view)
-  const [month, setMonth] = useState(() => (MONTHS.includes(monthOf(todayStr())) ? monthOf(todayStr()) : MONTHS[0]))
-  const [newTask, setNewTask] = useState(false)
+  const [route, setRoute] = useState(() => parseHash())
+  const { view, tab } = route
+  const setTab = (t: string) => setRoute((r) => ({ ...r, tab: t }))
+  const [areaTool, setAreaTool] = useState<string | null>(null)
   const [moneyTool, setMoneyTool] = useState<MoneyTool>(null)
-  // 다른 화면(업체 등)에서 지출 항목을 열 때: 예산으로 가서 그 항목 시트를 연다(시트를 겹치지 않음)
-  const [focusItem, setFocusItem] = useState<string | null>(null)
-  const openItem = (id: string) => { setView('wedding'); setFocusItem(id); window.scrollTo({ top: 0 }) }
   const [pendingImport, setPendingImport] = useState<PlannerData | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
 
   const toast = useCallback((s: string) => { sonner.success(s) }, [])
   /** 화면 이동 */
-  const go = (v: ViewKey) => { setView(v); window.scrollTo({ top: 0 }) }
-  // 주소 해시로 화면을 바로 열 수 있게 (#budget·#funds 등), 뒤로가기 대신 현재 위치만 반영
+  const go = (v: ViewKey) => { setRoute({ view: v, tab: firstTab(v) }); window.scrollTo({ top: 0 }) }
+  // 주소 해시에 화면·탭을 남긴다(화면·탭을 바꾸면 기록에 쌓여 뒤로 가기로 돌아감)
   useEffect(() => {
-    const h = hashOf(view)
-    if (location.hash !== h) history.replaceState(null, '', h)
-  }, [view])
+    const h = hashOf(view, tab)
+    if (location.hash === h) return
+    if (location.hash) history.pushState(null, '', h); else history.replaceState(null, '', h)
+  }, [view, tab])
   useEffect(() => {
-    const on = () => setView(parseHash().view)
+    // 예전 주소(#vendors 등)는 같은 화면이어도 지금 주소로 바꿔 둔다
+    const on = () => { const r = parseHash(); setRoute(r); if (location.hash !== hashOf(r.view, r.tab)) history.replaceState(null, '', hashOf(r.view, r.tab)) }
     window.addEventListener('hashchange', on)
     return () => window.removeEventListener('hashchange', on)
   }, [])
-  const goMonth = (m: string) => { setMonth(m); go('monthly') }
 
   if (error) return (
     <div className="grid min-h-screen place-items-center p-6 text-center">
@@ -165,27 +176,35 @@ export function Planner() {
     }
   }
   const props = { data, update: updateCash, toast }
-  const iconOf = (k: ViewKey) => NAV.find((n) => n[0] === k)![1]
   const backupItems = <>
     <DropdownMenuItem onSelect={exportBackup}><Download />백업 내보내기</DropdownMenuItem>
     <DropdownMenuItem onSelect={() => fileRef.current?.click()}><Upload />백업 가져오기</DropdownMenuItem>
     <DropdownMenuSeparator />
     <DropdownMenuItem onSelect={() => auth && signOut(auth)}><Lock />잠그기</DropdownMenuItem>
   </>
-  // 화면 머리의 "…"는 그 화면만의 도구가 있을 때만 (예산: 초기값·이전 예산표, 자금: 대출·월별 흐름·시뮬레이션)
-  const screenTools = (view === 'wedding' || view === 'funds') && (
+  // 화면 머리의 "…"는 그 화면만의 도구가 있을 때만 (결혼식 준비: 초기값·이전 예산표, 자금 현황: 대출·월별 흐름·시뮬레이션)
+  const screenTools = (view === 'wedding' || view === 'money') && (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant="outline" size="icon" aria-label={`${VIEW_LABELS[view]} 도구`}><MoreHorizontal className="size-5" /></Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-60">
-        {view === 'funds' && <DropdownMenuItem onSelect={() => setMoneyTool('detail')}><Landmark />대출·월별 흐름·시뮬레이션</DropdownMenuItem>}
+        {view === 'money' && <DropdownMenuItem onSelect={() => setMoneyTool('detail')}><Landmark />대출·월별 흐름·시뮬레이션</DropdownMenuItem>}
         <DropdownMenuItem onSelect={() => setMoneyTool('seed')}><FileUp />초기값 가져오기</DropdownMenuItem>
+        {view === 'wedding' && <DropdownMenuItem onSelect={() => setAreaTool('target')}><Target />결혼 비용 목표</DropdownMenuItem>}
         {view === 'wedding' && <DropdownMenuItem onSelect={() => setMoneyTool('legacy')}><Archive />이전 예산표 보기</DropdownMenuItem>}
       </DropdownMenuContent>
     </DropdownMenu>
   )
-  const inMore = MORE_VIEWS.includes(view)
+  const cur = navOf(view)
+  const appMenu = (side: 'top' | 'bottom', align: 'start' | 'end') => (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon" aria-label="앱 메뉴"><MoreHorizontal className="size-5" /></Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align={align} side={side} className="w-56">{backupItems}</DropdownMenuContent>
+    </DropdownMenu>
+  )
 
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[248px_minmax(0,1fr)]">
@@ -197,9 +216,9 @@ export function Planner() {
         </div>
         <nav aria-label="화면" className="grid gap-1">
           {NAV.map(([k, Icon]) => (
-            <button key={k} data-view={k} onClick={() => go(k)} aria-current={view === k ? 'page' : undefined}
+            <button key={k} data-view={k} onClick={() => go(k)} aria-current={cur === k ? 'page' : undefined}
               className={cn('flex h-11 items-center gap-3 rounded-lg px-3 text-[15px] font-semibold text-muted-foreground outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary/50',
-                view === k ? 'bg-card text-primary shadow-sm ring-1 ring-border' : 'hover:bg-foreground/5 hover:text-foreground')}>
+                cur === k ? 'bg-card text-primary shadow-sm ring-1 ring-border' : 'hover:bg-foreground/5 hover:text-foreground')}>
               <Icon className="size-5" />{VIEW_LABELS[k]}
             </button>
           ))}
@@ -209,40 +228,34 @@ export function Planner() {
           <p className="text-sm text-muted-foreground">2027년 9월 11일 토요일 · 문학의집</p>
           <div className="flex items-center justify-between gap-2">
             <SaveStatus status={status} />
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" aria-label="앱 메뉴"><MoreHorizontal className="size-5" /></Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" side="top" className="w-56">{backupItems}</DropdownMenuContent>
-            </DropdownMenu>
+            {appMenu('top', 'start')}
           </div>
         </div>
       </aside>
       </div>
 
       <div className="min-w-0">
-        {/* 모바일·태블릿 상단: 앱 이름 + 저장 상태만 (화면 이동은 하단 탭 바) */}
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b bg-background/95 px-4 backdrop-blur lg:hidden">
+        {/* 모바일·태블릿 상단: 앱 이름 + 저장 상태 + 앱 메뉴(백업·잠그기). 화면 이동은 하단 탭 바 */}
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b bg-background/95 pr-2 pl-4 backdrop-blur lg:hidden">
           <AppName className="min-w-0 truncate text-[1.2rem]" />
-          <SaveStatus status={status} />
+          <span className="flex shrink-0 items-center gap-1"><SaveStatus status={status} />{appMenu('bottom', 'end')}</span>
         </header>
 
         <main className="pb-tabbar mx-auto w-full max-w-[1240px] px-4 pt-5 sm:px-6 lg:px-8 lg:pt-8 lg:pb-16">
-          <PageHeader title={TITLES[view][0]} description={TITLES[view][1]}
-            actions={<>
-              {view === 'monthly' && <Button onClick={() => setNewTask(true)}><Plus className="size-5" />추가</Button>}
-              {screenTools}
-            </>} />
+          {view === 'money' && (
+            <Button variant="ghost" size="sm" className="-mt-2 mb-2 -ml-2 px-2 text-muted-foreground" onClick={() => go('overview')}><ArrowLeft className="size-4" />대시보드</Button>
+          )}
+          <PageHeader title={TITLES[view][0]}
+            description={view === 'wedding' ? <AreaSummaryLine data={data} area="wedding" /> : view === 'honeymoon' ? <AreaSummaryLine data={data} area="trip" /> : view === 'home' ? <AreaSummaryLine data={data} area="home" /> : TITLES[view][1]}
+            actions={screenTools || undefined} />
           <input ref={fileRef} type="file" accept="application/json" hidden onChange={(e) => { importBackup(e.target.files?.[0]); e.target.value = '' }} />
 
           <div className="grid gap-6">
-            {view === 'overview' && <Overview {...props} goMonth={goMonth} goView={go} />}
-            {view === 'monthly' && <Monthly {...props} month={month} setMonth={setMonth} />}
-            {view === 'wedding' && <Wedding {...props} openSeed={() => setMoneyTool('seed')} focusItem={focusItem} clearFocusItem={() => setFocusItem(null)} />}
-            {view === 'funds' && <Money {...props} />}
-            {view === 'honeymoon' && <Honeymoon {...props} />}
-            {view === 'home' && <Home {...props} goView={go} />}
-            {view === 'vendors' && <Vendors {...props} openItem={openItem} />}
+            {view === 'overview' && <Overview {...props} goView={go} />}
+            {view === 'wedding' && <Wedding {...props} openSeed={() => setMoneyTool('seed')} tab={tab} setTab={setTab} tool={areaTool} clearTool={() => setAreaTool(null)} />}
+            {view === 'honeymoon' && <Honeymoon {...props} tab={tab} setTab={setTab} />}
+            {view === 'home' && <Home {...props} tab={tab} setTab={setTab} />}
+            {view === 'money' && <Money {...props} tab={tab} setTab={setTab} />}
           </div>
           <MoneyTools {...props} tool={moneyTool} setTool={setMoneyTool} onSeeded={() => undefined} />
           <PanelSheet wide open={moneyTool === 'detail'} onOpenChange={(o) => !o && setMoneyTool(null)} title="대출·월별 흐름·시뮬레이션" description="받은 축의금 기록, 대출·할부, 달마다 돈의 흐름, 가정해 보기">
@@ -253,10 +266,9 @@ export function Planner() {
 
       {/* 모바일·태블릿 하단 탭 바 */}
       <nav aria-label="화면" className="fixed inset-x-0 bottom-0 z-40 border-t bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
-        <div className="mx-auto grid h-(--tabbar-h) max-w-xl grid-cols-5">
-          {TABBAR.map((k) => {
-            const Icon = iconOf(k)
-            const on = view === k
+        <div className="mx-auto grid h-(--tabbar-h) max-w-xl grid-cols-4">
+          {NAV.map(([k, Icon]) => {
+            const on = cur === k
             return (
               <button key={k} type="button" data-view={k} onClick={() => go(k)} aria-current={on ? 'page' : undefined}
                 className={cn('relative flex flex-col items-center justify-center gap-1 text-[13px] font-semibold whitespace-nowrap', on ? 'text-primary' : 'text-muted-foreground')}>
@@ -265,32 +277,14 @@ export function Planner() {
               </button>
             )
           })}
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button type="button" aria-label="더보기 메뉴" aria-current={inMore ? 'page' : undefined}
-                className={cn('relative flex flex-col items-center justify-center gap-1 text-[13px] font-semibold whitespace-nowrap', inMore ? 'text-primary' : 'text-muted-foreground')}>
-                {inMore && <span aria-hidden className="absolute top-0 h-0.5 w-8 rounded-full bg-primary" />}
-                <MoreHorizontal className="size-[22px]" strokeWidth={inMore ? 2.25 : 1.75} aria-hidden />{inMore ? TAB_LABELS[view] : '더보기'}
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" side="top" className="w-60">
-              {MORE_VIEWS.map((k) => {
-                const Icon = iconOf(k)
-                return <DropdownMenuItem key={k} data-view={k} onSelect={() => go(k)} className={cn(view === k && 'font-semibold text-primary')}><Icon />{VIEW_LABELS[k]}</DropdownMenuItem>
-              })}
-              <DropdownMenuSeparator />
-              {backupItems}
-            </DropdownMenuContent>
-          </DropdownMenu>
         </div>
       </nav>
 
-      {newTask && <AddPlanSheet data={data} month={month} open onOpenChange={(o) => !o && setNewTask(false)} update={updateCash} toast={toast} />}
       <AlertDialog open={!!pendingImport} onOpenChange={(o) => !o && setPendingImport(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>백업 파일로 덮어쓸까요?</AlertDialogTitle>
-            <AlertDialogDescription>지금 데이터 전체가 백업 파일 내용으로 바뀌어요. 예산·자금·신혼집·신혼여행 데이터도 백업 시점으로 돌아가요. 먼저 현재 데이터를 백업 내보내기 해 두는 것을 권해요.</AlertDialogDescription>
+            <AlertDialogDescription>지금 데이터 전체가 백업 파일 내용으로 바뀌어요. 결혼식·신혼여행·신혼집·돈 데이터도 백업 시점으로 돌아가요. 먼저 현재 데이터를 백업 내보내기 해 두는 것을 권해요.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel className="h-11">취소</AlertDialogCancel>
