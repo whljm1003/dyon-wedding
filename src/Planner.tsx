@@ -1,6 +1,6 @@
 import { signOut } from 'firebase/auth'
 import {
-  AlertTriangle, Archive, ArrowLeft, Check, CloudOff, Download, FileUp, Heart, Home as HomeIcon, Landmark, LayoutDashboard, Loader2, Lock, MoreHorizontal, Plane, Upload,
+  AlertTriangle, Archive, ArrowLeft, Check, CloudOff, Target, Download, FileUp, Heart, Home as HomeIcon, Landmark, LayoutDashboard, Loader2, Lock, MoreHorizontal, Plane, Upload,
   type LucideIcon,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -33,28 +33,40 @@ import { Overview } from './views/Overview'
 
 /**
  * 메뉴는 이 배열 한 곳에서만 정한다(오너 결정 2026-12-14 메뉴 4개): 화면 키(= 경로)·아이콘. 이름은 VIEW_LABELS, 경로는 hashOf(키).
- * 사이드바와 휴대폰 아래 탭이 같은 배열을 같은 순서로 쓴다. 돈 자세히(money)는 메뉴가 아니라 대시보드에서 연다.
+ * 사이드바와 휴대폰 아래 탭이 같은 배열을 같은 순서로 쓴다. 자금 현황(money)는 메뉴가 아니라 대시보드에서 연다.
  */
 const NAV: [ViewKey, LucideIcon][] = [
   ['overview', LayoutDashboard], ['wedding', Heart], ['honeymoon', Plane], ['home', HomeIcon],
 ]
-/** 메뉴에서 강조할 키: 돈 자세히는 대시보드 아래 화면 */
+/** 메뉴에서 강조할 키: 자금 현황은 대시보드 아래 화면 */
 const navOf = (v: ViewKey): ViewKey => (v === 'money' ? 'overview' : v)
 const TITLES = VIEW_TITLES
 
-/**
- * 주소 해시 → 화면. 예전 주소도 맞는 곳으로 보낸다:
- * #monthly(체크리스트) → 대시보드, #budget·#vendors → 결혼식 준비, #funds·#money* → 돈 자세히, #trip → 신혼여행 준비
- */
-export function parseHash(hash = typeof location === 'undefined' ? '' : location.hash): { view: ViewKey } {
-  const h = hash.replace(/^#/, '')
-  if (h === 'wedding' || h === 'budget' || h === 'vendors') return { view: 'wedding' }
-  if (h === 'honeymoon' || h === 'trip') return { view: 'honeymoon' }
-  if (h === 'home') return { view: 'home' }
-  if (h === 'funds' || h.startsWith('money')) return { view: 'money' }
-  return { view: 'overview' }
+/** 화면별 탭(첫 탭은 주소에 안 붙음): #wedding/cost 처럼 남겨 새로 고침·뒤로 가기에도 그 탭 */
+export const VIEW_TABS: Partial<Record<ViewKey, string[]>> = {
+  wedding: ['todo', 'cost', 'vendors'],
+  honeymoon: ['plan', 'todo', 'cost'],
+  home: ['contract', 'loan', 'furniture', 'move'],
+  money: ['saving', 'spent', 'todo'],
 }
-const hashOf = (v: ViewKey) => `#${v}`
+const firstTab = (v: ViewKey) => VIEW_TABS[v]?.[0] ?? ''
+
+/**
+ * 주소 해시 → 화면·탭. 예전 주소는 그 화면 첫 탭으로:
+ * #monthly(체크리스트) → 대시보드, #budget·#vendors → 결혼식 준비, #funds·#money* → 자금 현황, #trip → 신혼여행 준비
+ */
+export function parseHash(hash = typeof location === 'undefined' ? '' : location.hash): { view: ViewKey; tab: string } {
+  const [h, t = ''] = hash.replace(/^#/, '').split('/')
+  const view: ViewKey = h === 'wedding' || h === 'budget' || h === 'vendors' ? 'wedding'
+    : h === 'honeymoon' || h === 'trip' ? 'honeymoon'
+    : h === 'home' ? 'home'
+    : h === 'funds' || h.startsWith('money') ? 'money'
+    : 'overview'
+  const tab = h === VIEW_KEY_OF[view] && VIEW_TABS[view]?.includes(t) ? t : firstTab(view)
+  return { view, tab }
+}
+const VIEW_KEY_OF: Record<ViewKey, string> = { overview: 'overview', wedding: 'wedding', honeymoon: 'honeymoon', home: 'home', money: 'money' }
+const hashOf = (v: ViewKey, tab = '') => `#${v}${tab && tab !== firstTab(v) ? `/${tab}` : ''}`
 
 /** 저장 상태를 아이콘 배지로 */
 function SaveStatus({ status }: { status: string }) {
@@ -73,22 +85,26 @@ function SaveStatus({ status }: { status: string }) {
 
 export function Planner() {
   const { data, status, error, denied, update, replace } = usePlanner()
-  const [view, setView] = useState<ViewKey>(() => parseHash().view)
+  const [route, setRoute] = useState(() => parseHash())
+  const { view, tab } = route
+  const setTab = (t: string) => setRoute((r) => ({ ...r, tab: t }))
+  const [areaTool, setAreaTool] = useState<string | null>(null)
   const [moneyTool, setMoneyTool] = useState<MoneyTool>(null)
   const [pendingImport, setPendingImport] = useState<PlannerData | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
 
   const toast = useCallback((s: string) => { sonner.success(s) }, [])
   /** 화면 이동 */
-  const go = (v: ViewKey) => { setView(v); window.scrollTo({ top: 0 }) }
-  // 주소 해시로 화면을 바로 열 수 있게 (#wedding·#money 등), 뒤로가기 대신 현재 위치만 반영
+  const go = (v: ViewKey) => { setRoute({ view: v, tab: firstTab(v) }); window.scrollTo({ top: 0 }) }
+  // 주소 해시에 화면·탭을 남긴다(화면·탭을 바꾸면 기록에 쌓여 뒤로 가기로 돌아감)
   useEffect(() => {
-    const h = hashOf(view)
-    if (location.hash !== h) history.replaceState(null, '', h)
-  }, [view])
+    const h = hashOf(view, tab)
+    if (location.hash === h) return
+    if (location.hash) history.pushState(null, '', h); else history.replaceState(null, '', h)
+  }, [view, tab])
   useEffect(() => {
     // 예전 주소(#vendors 등)는 같은 화면이어도 지금 주소로 바꿔 둔다
-    const on = () => { const v = parseHash().view; setView(v); if (location.hash !== hashOf(v)) history.replaceState(null, '', hashOf(v)) }
+    const on = () => { const r = parseHash(); setRoute(r); if (location.hash !== hashOf(r.view, r.tab)) history.replaceState(null, '', hashOf(r.view, r.tab)) }
     window.addEventListener('hashchange', on)
     return () => window.removeEventListener('hashchange', on)
   }, [])
@@ -166,7 +182,7 @@ export function Planner() {
     <DropdownMenuSeparator />
     <DropdownMenuItem onSelect={() => auth && signOut(auth)}><Lock />잠그기</DropdownMenuItem>
   </>
-  // 화면 머리의 "…"는 그 화면만의 도구가 있을 때만 (결혼식 준비: 초기값·이전 예산표, 돈 자세히: 대출·월별 흐름·시뮬레이션)
+  // 화면 머리의 "…"는 그 화면만의 도구가 있을 때만 (결혼식 준비: 초기값·이전 예산표, 자금 현황: 대출·월별 흐름·시뮬레이션)
   const screenTools = (view === 'wedding' || view === 'money') && (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -175,6 +191,7 @@ export function Planner() {
       <DropdownMenuContent align="end" className="w-60">
         {view === 'money' && <DropdownMenuItem onSelect={() => setMoneyTool('detail')}><Landmark />대출·월별 흐름·시뮬레이션</DropdownMenuItem>}
         <DropdownMenuItem onSelect={() => setMoneyTool('seed')}><FileUp />초기값 가져오기</DropdownMenuItem>
+        {view === 'wedding' && <DropdownMenuItem onSelect={() => setAreaTool('target')}><Target />결혼 비용 목표</DropdownMenuItem>}
         {view === 'wedding' && <DropdownMenuItem onSelect={() => setMoneyTool('legacy')}><Archive />이전 예산표 보기</DropdownMenuItem>}
       </DropdownMenuContent>
     </DropdownMenu>
@@ -235,10 +252,10 @@ export function Planner() {
 
           <div className="grid gap-6">
             {view === 'overview' && <Overview {...props} goView={go} />}
-            {view === 'wedding' && <Wedding {...props} openSeed={() => setMoneyTool('seed')} />}
-            {view === 'honeymoon' && <Honeymoon {...props} />}
-            {view === 'home' && <Home {...props} />}
-            {view === 'money' && <Money {...props} />}
+            {view === 'wedding' && <Wedding {...props} openSeed={() => setMoneyTool('seed')} tab={tab} setTab={setTab} tool={areaTool} clearTool={() => setAreaTool(null)} />}
+            {view === 'honeymoon' && <Honeymoon {...props} tab={tab} setTab={setTab} />}
+            {view === 'home' && <Home {...props} tab={tab} setTab={setTab} />}
+            {view === 'money' && <Money {...props} tab={tab} setTab={setTab} />}
           </div>
           <MoneyTools {...props} tool={moneyTool} setTool={setMoneyTool} onSeeded={() => undefined} />
           <PanelSheet wide open={moneyTool === 'detail'} onOpenChange={(o) => !o && setMoneyTool(null)} title="대출·월별 흐름·시뮬레이션" description="받은 축의금 기록, 대출·할부, 달마다 돈의 흐름, 가정해 보기">

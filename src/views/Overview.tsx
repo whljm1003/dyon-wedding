@@ -17,37 +17,36 @@ import { fmtWon } from '../lib/money'
 import { addMonths, daysBetween, monthOf, monthText, todayStr } from '../lib/months'
 import { monthPlan, type MonthPlan } from '../lib/plan'
 import type { Payment, Task } from '../lib/types'
-import { MoreInfo, PAYER_LABEL, ShortageLine, SplitLine } from './Money'
+import { MoreInfo, NeedBreakdown, PAYER_LABEL, ShortageLine, SplitLine } from './Money'
+import { scheduleText } from '../components/AreaSections'
 import { toggleTask, type ViewProps } from './types'
-import { AREA_LABEL, AREAS, areaSummary, areaTasks, itemArea, taskTag, type Area, type AreaSummary } from '../lib/areas'
-import { isOverdueTask } from '../lib/tasks'
+import { AREA_LABEL, AREAS, areaSummary, isLate, itemArea, taskTag, type Area, type AreaSummary } from '../lib/areas'
 
 type Go = (v: 'wedding' | 'honeymoon' | 'home' | 'money') => void
 const AREA_VIEW: Record<Area, 'wedding' | 'honeymoon' | 'home'> = { wedding: 'wedding', trip: 'honeymoon', home: 'home' }
 
-/** 영역 카드: 할 일 진행 · 드는 돈 · 낸 돈 · 남은 돈 — 누르면 그 영역 화면 */
+/** 영역 카드: 할 일 n/m 막대 · 비용 · 낼 돈 — 카드 전체를 누르면 그 영역 화면 */
 function AreaCard({ a, onClick }: { a: AreaSummary; onClick: () => void }) {
   const p = pct(a.done, a.total)
   return (
     <button type="button" data-area={a.area} onClick={onClick} className="group/a grid min-w-0 gap-2 rounded-xl border bg-card px-4 py-3 text-left transition-colors hover:border-primary/40">
       <span className="flex items-center justify-between gap-2">
         <b className="text-[17px] group-hover/a:text-primary">{AREA_LABEL[a.area]}</b>
-        <span className="text-[13px] font-semibold text-primary opacity-80 group-hover/a:opacity-100">준비하기 ›</span>
+        <ChevronRight className="size-5 shrink-0 text-muted-foreground group-hover/a:text-primary" aria-hidden />
       </span>
       <span className="grid gap-1">
-        <span className="flex items-baseline justify-between gap-2 text-sm"><span className="text-muted-foreground">할 일·체크리스트</span><span><b className="num">{a.done}/{a.total}</b> <span className="text-muted-foreground">완료</span>{a.overdue > 0 && <span className="ml-1.5 font-semibold text-warning">밀린 일 <span className="num">{a.overdue}</span></span>}</span></span>
+        <span className="flex items-baseline justify-between gap-2 text-sm"><span className="text-muted-foreground">할 일</span><span><b className="num">{a.done}/{a.total}</b>{a.overdue > 0 && <span className="ml-1.5 font-semibold text-warning">밀린 일 <span className="num">{a.overdue}</span></span>}</span></span>
         <span className="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden><span className="block h-full rounded-full bg-primary" style={{ width: `${p}%` }} /></span>
       </span>
       <span className="grid gap-0.5 border-t pt-2 text-sm">
-        <span className="flex justify-between gap-2"><span className="text-muted-foreground">드는 돈</span><b className="num">{fmtWon(a.need)}</b></span>
-        <span className="flex justify-between gap-2"><span className="text-muted-foreground">낸 돈</span><span className="num">{fmtWon(a.paid)}</span></span>
-        <span className="flex justify-between gap-2"><span className="text-muted-foreground">남은 돈</span><span className="num">{fmtWon(a.left)}</span></span>
+        <span className="flex justify-between gap-2"><span className="text-muted-foreground">비용</span><b className="num">{fmtWon(a.need)}</b></span>
+        <span className="flex justify-between gap-2"><span className="text-muted-foreground">낼 돈</span><span className="num">{fmtWon(a.left)}</span></span>
       </span>
     </button>
   )
 }
 
-/** 대시보드: D-day → 총 필요한 돈 · 모은 돈 · 더 모을 돈(자금 밀린 일 한 줄) → 영역 카드 3개 → 이번 달·다음 달 */
+/** 대시보드: D-day → 총 필요한 돈 · 모은 돈 · 더 모을 돈 → 영역 카드 3개 → 이번 달·다음 달(지난 일정 안 끝난 할 일은 이번 달 맨 위, 주황) */
 export function Overview({ data, update, toast, goView }: ViewProps & { goView: Go }) {
   const [openTask, setOpenTask] = useState<Task | null>(null)
   const [decide, setDecide] = useState<Task | null>(null)
@@ -58,11 +57,7 @@ export function Overview({ data, update, toast, goView }: ViewProps & { goView: 
   const f = data.finance
   const s = moneySummary(data, today)
   const areas = AREAS.map((k) => areaSummary(data, k, today))
-  const allDone = areas.reduce((t, a) => t + a.done, 0), allTotal = areas.reduce((t, a) => t + a.total, 0)
-  const p = pct(allDone, allTotal)
   const dday = f.weddingDate ? daysBetween(today, f.weddingDate) : 0
-  // 자금 할 일은 돈 자세히 화면에 있고, 대시보드에는 밀린 것만 한 줄
-  const moneyOverdue = areaTasks(data.tasks, null).filter((t) => isOverdueTask(t, tm)).length
   const plans = [monthPlan(data, tm, today), monthPlan(data, addMonths(tm, 1), today)]
   const planThisMonth = (['groom', 'bride'] as const).some((pid) => saveTarget(f, pid, tm) > 0)
   const saveLine = (['groom', 'bride'] as const).map((pid) => {
@@ -75,7 +70,7 @@ export function Overview({ data, update, toast, goView }: ViewProps & { goView: 
       {/* D-day 한 줄 */}
       <p className="-mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <b className="num font-serif text-[2rem] leading-none tracking-tight text-primary" aria-label={`결혼식까지 ${dday}일`}>{dday > 0 ? `D-${dday}` : dday === 0 ? 'D-Day' : `D+${-dday}`}</b>
-        <span className="text-[15px] text-muted-foreground">{formatKoDate(f.weddingDate)} · 문학의집 · 준비 {p}%</span>
+        <span className="text-[15px] text-muted-foreground">{formatKoDate(f.weddingDate)} · 문학의집</span>
       </p>
 
       {/* 돈 세 개: 총 필요한 돈 · 모은 돈 · 더 모을 돈 */}
@@ -84,10 +79,10 @@ export function Overview({ data, update, toast, goView }: ViewProps & { goView: 
           <div className="grid content-start gap-0.5 px-4 py-3 sm:px-5">
             <span className="text-[15px] font-semibold text-muted-foreground">총 필요한 돈</span>
             <b className="num text-xl leading-snug font-bold sm:text-[1.375rem]">{fmtWon(s.need)}</b>
-            {s.houseNeed > 0 && <span className="text-[13px] text-muted-foreground"><span className="whitespace-nowrap">결혼 비용 <span className="num">{fmtWon(s.need - s.houseNeed)}</span></span> + <span className="whitespace-nowrap">신혼집 보증금 <span className="num">{fmtWon(s.houseNeed)}</span></span></span>}
+            <NeedBreakdown data={data} houseNeed={s.houseNeed} />
           </div>
           <button type="button" data-money-detail="" onClick={() => goView('money')} className="group/m grid content-start gap-0.5 px-4 py-3 text-left transition-colors hover:bg-muted/40 sm:px-5">
-            <span className="flex items-center justify-between gap-1 text-[15px] font-semibold text-muted-foreground">모은 돈<span className="text-[13px] font-semibold text-primary opacity-80 group-hover/m:opacity-100">돈 자세히 ›</span></span>
+            <span className="flex items-center justify-between gap-1 text-[15px] font-semibold text-muted-foreground">모은 돈<span className="text-[13px] font-semibold text-primary opacity-80 group-hover/m:opacity-100">자금 현황 ›</span></span>
             <b className="num text-xl leading-snug font-bold sm:text-[1.375rem]">{fmtWon(total(s.collected))}</b>
             <SplitLine v={s.collected} />
             {s.houseCollected > 0 && <span className="text-[13px] text-muted-foreground">신혼집 보증금 <span className="num">{fmtWon(s.houseCollected)}</span> 포함</span>}
@@ -100,16 +95,11 @@ export function Overview({ data, update, toast, goView }: ViewProps & { goView: 
               : <SplitLine v={s.more} />}
           </div>
         </div>
-        {(planThisMonth || s.shortage || moneyOverdue > 0) && (
+        {(planThisMonth || s.shortage) && (
           <div className="grid gap-1 border-t px-4 py-2 sm:px-5">
             {planThisMonth && (
               <button type="button" onClick={() => goView('money')} className="flex min-h-10 items-center justify-between gap-2 text-left text-sm text-muted-foreground hover:text-primary">
                 <span>{monthText(tm)} 저축 {saveLine}</span><span className="font-semibold text-primary">기록하기 ›</span>
-              </button>
-            )}
-            {moneyOverdue > 0 && (
-              <button type="button" data-money-overdue="" onClick={() => goView('money')} className="flex min-h-10 items-center justify-between gap-2 text-left text-sm font-semibold text-warning hover:text-primary">
-                <span>자금 밀린 일 <span className="num">{moneyOverdue}</span></span><span className="text-primary">돈 자세히 ›</span>
               </button>
             )}
             <ShortageLine s={s} />
@@ -117,7 +107,7 @@ export function Overview({ data, update, toast, goView }: ViewProps & { goView: 
         )}
       </Card>
 
-      {/* 영역 카드 3개 (드는 돈 합 = 총 필요한 돈) */}
+      {/* 영역 카드 3개 (비용 합 = 총 필요한 돈) */}
       <div className="grid gap-3 md:grid-cols-3">
         {areas.map((a) => <AreaCard key={a.area} a={a} onClick={() => goView(AREA_VIEW[a.area])} />)}
       </div>
@@ -245,8 +235,7 @@ function CompactTask({ task: x, today, onToggle, onOpen }: { task: Task; today: 
         <span className="flex min-w-0 flex-1 flex-col gap-0.5 @[22rem]:flex-row @[22rem]:items-center @[22rem]:gap-2">
           <span className={cn('flex min-w-0 flex-1 items-center gap-2 text-[15px] font-medium', done && 'text-muted-foreground line-through')}><Urgent task={x} /><span className="line-clamp-2 min-w-0">{x.name}</span></span>
           <span className="flex shrink-0 items-center gap-1.5 text-[13px] text-muted-foreground">
-            {x.month < monthOf(today) && <span className="font-semibold text-destructive">{monthText(x.month)}에 못 한 일</span>}
-            {x.due && <span className={cn('num', x.due < today && 'font-semibold text-destructive')}>{formatKoDate(x.due, { year: false, weekday: false })}</span>}
+            {isLate(x, today) && <span className="num font-semibold text-warning">{scheduleText(x, today)}</span>}
             <span>{taskTag(x)}</span>
           </span>
         </span>

@@ -35,7 +35,7 @@ export function chooseTrip(update: (fn: (d: PlannerData) => void) => void, data:
     }
     after = tripBudget(d)
   })
-  const money = before !== after ? ` · 신혼여행 드는 돈 ${fmtWon(before)} → ${fmtWon(after)}` : ''
+  const money = before !== after ? ` · 신혼여행 비용 ${fmtWon(before)} → ${fmtWon(after)}` : ''
   toast.success(cand ? `‘${cand.name}’(으)로 정했어요${money}` : `여행지 정하기를 취소했어요${money}`, {
     action: { label: '되돌리기', onClick: () => { const prev = data.trip.candidates.find((c) => c.id === prevChosen) ?? null; chooseTrip(update, { ...data, trip: { ...data.trip, chosenId: cand?.id ?? '' } }, prev) } },
     duration: 8000,

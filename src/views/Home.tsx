@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, Pencil, Plus } from 'lucide-react'
+import { AlertTriangle, ChevronRight } from 'lucide-react'
 import { toast as sonner } from 'sonner'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
@@ -8,15 +8,18 @@ import { Checklist } from '../components/Checklist'
 import { EntitySheet } from '../components/EntitySheet'
 import { DateInput, MoneyInput, SelectBox, TextInput } from '../components/form'
 import { PayerPicker } from '../components/PayerPicker'
-import { Pill } from '../components/status'
 import { formatKoDate } from '../lib/dates'
 import { itemAmounts } from '../lib/finance/budget'
 import { uid } from '../lib/format'
 import { addCheckGroup, addHomeCost, HOME_COST_PAYMENT, homeCheckGroups, homeItem, homePlan, LOAN_STEPS, loanStep, removeCheckGroup, removeHomeCost, renameCheckGroup, syncHomeItem, updateHomeCost } from '../lib/home'
 import { fmtWon, isBlank, won } from '../lib/money'
 import { checkText } from '../lib/validate'
-import type { BudgetItem, HomeCheck, HomeFund, Payer, WonOrBlank } from '../lib/types'
-import { AreaMoney, AreaTasks } from '../components/AreaSections'
+import type { BudgetItem, HomeCheck, HomeFund, HomeTopic, Payer, Task, WonOrBlank } from '../lib/types'
+import { AddRow, AreaCost, ChecklistGroups, SectionHead, TaskList, type CheckGroup } from '../components/AreaSections'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { InfoTip } from '../components/common'
+import { cn } from '@/lib/utils'
+import { areaItems, HOME_TOPIC_LABEL, HOME_TOPICS, homeTopicOfGroup, homeTopicOfItem, homeTopicOfTask } from '../lib/areas'
 import type { ViewProps } from './types'
 
 interface CostForm { id: string; name: string; amount: WonOrBlank; payer: Payer; date: string }
@@ -26,23 +29,22 @@ const costDraft = (i: BudgetItem) => {
 }
 const HOLDER: Record<string, string> = { groom: '신랑', bride: '신부', both: '두 사람이 같이' }
 
-/** 신혼집 준비: 할 일 · 드는 돈 · 보증금(자기부담 + 대출) · 주소·입주·계약금·잔금 · 신혼집에 드는 돈(직접 추가) · 체크리스트 묶음(직접 추가) */
-export function Home({ data, update, toast }: ViewProps) {
+/** 신혼집 준비: 할 일 · 비용 · 보증금(자기부담 + 대출) · 주소·입주·계약금·잔금 · 신혼집에 비용(직접 추가) · 체크리스트 묶음(직접 추가) */
+export function Home({ data, update, toast, tab, setTab }: ViewProps & { tab: string; setTab: (t: string) => void }) {
   const [edit, setEdit] = useState(false)
   const h = data.homeFund
   const p = homePlan(h)
-  const house = homeItem(data)
   const loanStatus = loanStep(h.loanStatus)
-  const loanOk = ['승인', '실행', '실행 완료'].includes(loanStatus)
 
   const setCheck = (fn: (list: HomeCheck[]) => void) => update((d) => fn(d.homeChecks))
   const groups = homeCheckGroups(data)
   const [cost, setCost] = useState<CostForm | null>(null)
-  const [groupEdit, setGroupEdit] = useState<{ id: string; name: string; builtin: boolean } | null>(null)
+  const [groupEdit, setGroupEdit] = useState<{ id: string; name: string; builtin: boolean; topic?: HomeTopic } | null>(null)
+  const [loanEdit, setLoanEdit] = useState(false)
   const saveCost = (c: CostForm) => {
     const x = { name: checkText(c.name, { max: 60 }).value, amount: won(c.amount), payer: c.payer, date: c.date || undefined }
     if (c.id) { update((d) => updateHomeCost(d, c.id, x)); toast('저장했어요') }
-    else { update((d) => { addHomeCost(d, x, uid('i')) }); toast(`‘${x.name}’ ${fmtWon(x.amount)}을 신혼집에 드는 돈(예산)에 넣었어요`) }
+    else { update((d) => { addHomeCost(d, x, uid('i')) }); toast(`‘${x.name}’ ${fmtWon(x.amount)}을 신혼집 비용에 넣었어요`) }
   }
   const deleteCost = (id: string) => {
     let removed: ReturnType<typeof removeHomeCost> = null
@@ -61,98 +63,86 @@ export function Home({ data, update, toast }: ViewProps) {
     }) }, duration: 6000 })
   }
 
+  const empty = (v: unknown) => v === '' || v == null
+  const inputRow = (label: string, value: React.ReactNode, blank: boolean) => (
+    <button key={label} type="button" onClick={() => setEdit(true)} className="group/i flex min-h-12 w-full items-center justify-between gap-3 py-2 text-left">
+      <span className="text-[15px] text-muted-foreground">{label}</span>
+      <span className={cn('flex min-w-0 items-center gap-1 text-right text-[15px]', blank ? 'font-semibold text-primary' : 'font-medium')}>{blank ? '입력' : value}<ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden /></span>
+    </button>
+  )
+  const topicTasks = (topic: HomeTopic) => (t: Task) => homeTopicOfTask(t) === topic
+  const topicItems = (topic: HomeTopic) => areaItems(data, 'home').filter((i) => homeTopicOfItem(i) === topic).sort((a, b) => a.order - b.order)
+  const topicGroups = (topic: HomeTopic): CheckGroup[] => groups.filter((g) => homeTopicOfGroup(g) === topic).map((g) => {
+    const list = data.homeChecks.filter((x) => x.stage === g.id)
+    return {
+      key: g.id, name: g.name, done: list.filter((x) => x.done).length, total: list.length,
+      actions: <>
+        <Button variant="outline" size="sm" onClick={() => setGroupEdit({ id: g.id, name: g.name, builtin: !!g.builtin })}>{g.builtin ? '이름 바꾸기' : '이름 바꾸기 · 지우기'}</Button>
+      </>,
+      content: <Checklist items={list} addLabel="확인할 것 추가"
+        onToggle={(id, done) => setCheck((l) => { const x = l.find((k) => k.id === id); if (x) x.done = done })}
+        onSave={(r) => setCheck((l) => { const x = l.find((k) => k.id === r.id); if (x) x.name = r.name })}
+        onDelete={(id) => update((d) => { d.homeChecks = d.homeChecks.filter((k) => k.id !== id) })}
+        onAdd={(name) => setCheck((l) => { l.push({ id: uid('hc'), stage: g.id, name, done: false }) })} />,
+    }
+  })
+  const openCostItem = (i: BudgetItem) => { if (i.linked === 'homeOwnShare') { setEdit(true); return true } if (i.homeCost) { setCost({ id: i.id, ...costDraft(i) }); return true } return false }
+  /** 주제 탭 한 칸: 정보 카드 → 할 일 → 체크리스트 묶음 → 비용 */
+  const topic = (k: HomeTopic, info?: React.ReactNode) => (
+    <TabsContent key={k} value={k}>
+      {info}
+      <TaskList data={data} update={update} toast={toast} area="home" filter={topicTasks(k)} homeTopic={k} />
+      <ChecklistGroups groups={topicGroups(k)} footer={<AddRow label="체크리스트 묶음 추가" onClick={() => setGroupEdit({ id: '', name: '', builtin: false, topic: k })} />} />
+      <AreaCost data={data} update={update} toast={toast} area="home" items={topicItems(k)} homeTopic={k} onOpenItem={openCostItem} />
+    </TabsContent>
+  )
+  const step = LOAN_STEPS.indexOf(loanStatus as (typeof LOAN_STEPS)[number])
+
   return (
-    <>
-      {/* 할 일(이사 분류) → 드는 돈(보증금 자기부담·이사·가구 등) → 보증금 · 계약·입주 · 체크리스트 */}
-      <AreaTasks data={data} update={update} toast={toast} area="home" />
-      <AreaMoney data={data} update={update} toast={toast} area="home"
-        onOpenItem={(i) => { if (i.linked === 'homeOwnShare') { setEdit(true); return true } if (i.homeCost) { setCost({ id: i.id, ...costDraft(i) }); return true } return false }} />
+    <Tabs value={tab} onValueChange={setTab}>
+      <TabsList aria-label="신혼집 준비">
+        {HOME_TOPICS.map((k) => <TabsTrigger key={k} value={k}>{HOME_TOPIC_LABEL[k]}</TabsTrigger>)}
+      </TabsList>
 
-      {/* 보증금 = 자기부담 + 대출 */}
-      <Card className="gap-3 p-4 sm:p-5">
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <div className="text-[15px] font-semibold text-muted-foreground">전세보증금</div>
-            <b className="num text-[1.6rem] leading-tight font-bold tracking-tight">{fmtWon(h.deposit)}</b>
+      {topic('contract', (
+        <Card className="gap-0 p-4 sm:px-5">
+          <SectionHead title={<span className="flex items-center gap-1">전세 <InfoTip label="전세 설명">자기부담은 총 필요한 돈(비용)에 들어가요. 대출은 넣지 않아요.{p.ready && ' 이미 가진 돈이라 더 모을 돈은 늘지 않아요.'}</InfoTip></span>}>
+            <Button variant="ghost" size="sm" className="text-primary" onClick={() => setEdit(true)}>고치기</Button>
+          </SectionHead>
+          <p className="num text-[15px]"><b className="text-lg">{fmtWon(h.deposit)}</b></p>
+          <p className="tnum text-[13px] text-muted-foreground">= <span className="whitespace-nowrap">자기부담 {fmtWon(h.ownShare)}{p.ready ? ` (${HOLDER[p.holder]} 보유 ✓)` : ' (마련 전)'}</span> + <span className="whitespace-nowrap">대출 {fmtWon(p.loan)} ({loanStatus})</span></p>
+          {p.short > 0 && <p className="mt-2 flex items-start gap-1.5 text-sm font-medium text-warning"><AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />보증금보다 {fmtWon(p.short)} 모자라요(비용에 더해요)</p>}
+          <div className="mt-2 divide-y border-t">
+            {inputRow('주소', h.address, empty(h.address))}
+            {inputRow('입주일', h.moveIn && formatKoDate(h.moveIn), !h.moveIn)}
+            {inputRow('계약금', <span className="num">{fmtWon(h.contractAmount)}{h.contractDate ? ` · ${formatKoDate(h.contractDate, { year: false })}` : ''}</span>, isBlank(h.contractAmount) && !h.contractDate)}
+            {inputRow('잔금', <span className="num">{fmtWon(p.balance)}{h.balanceDate ? ` · ${formatKoDate(h.balanceDate, { year: false })}` : ''}</span>, !h.balanceDate)}
           </div>
-          <Button variant="outline" size="sm" onClick={() => setEdit(true)}><Pencil className="size-4" />수정</Button>
-        </div>
-        <div className="divide-y border-y">
-          <div className="flex min-h-12 flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2">
-            <span className="flex flex-wrap items-center gap-2"><span className="font-semibold">자기부담</span>
-              {p.ready
-                ? <span className="flex items-center gap-1 text-sm font-semibold text-success"><CheckCircle2 className="size-4" aria-hidden />{HOLDER[p.holder]}{p.holder === 'both' ? '' : '이'} 이미 가지고 있음</span>
-                : <Pill tone="warning">아직 마련 전</Pill>}
-            </span>
-            <b className="num">{fmtWon(h.ownShare)}</b>
-          </div>
-          <div className="flex min-h-12 flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2">
-            <span className="flex flex-wrap items-center gap-2"><span className="font-semibold">대출</span><Pill tone={loanOk ? 'success' : 'info'}>{loanStatus}</Pill></span>
-            <b className="num">{fmtWon(p.loan)}</b>
-          </div>
-        </div>
-        {p.short > 0 && (
-          <p className="flex items-start gap-1.5 rounded-md bg-warning-soft px-3 py-2 text-sm font-medium text-warning">
-            <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
-            <span>보증금보다 <b className="num">{fmtWon(p.short)}</b> 모자라요. 신혼집 드는 돈에 더해 ‘더 모을 돈’에 들어가요.</span>
-          </p>
-        )}
-        <p className="text-[13px] text-muted-foreground">자기부담 {fmtWon(p.need)}은 드는 돈(총 필요한 돈)에 들어가요. 대출은 넣지 않아요.{p.ready && ' 이미 가진 돈이라 더 모을 돈은 늘지 않아요.'}</p>
-      </Card>
+        </Card>
+      ))}
 
-      {/* 주소·입주·계약금·잔금 */}
-      <Card className="gap-1 p-4 sm:p-5">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="text-lg font-bold">계약·입주</h3>
-          <Button variant="ghost" size="sm" className="px-2 text-primary" onClick={() => setEdit(true)}>입력하기</Button>
-        </div>
-        <dl className="divide-y">
-          {([
-            ['주소', h.address || '아직 안 넣었어요'],
-            ['입주일', h.moveIn ? formatKoDate(h.moveIn) : '미정'],
-            ['계약금', isBlank(h.contractAmount) ? '미정' : <><span className="num">{fmtWon(h.contractAmount)}</span>{h.contractDate ? ` · ${formatKoDate(h.contractDate)} 입금` : ' · 입금일 미정'}</>],
-            ['잔금', <><span className="num">{fmtWon(p.balance)}</span>{isBlank(h.balanceAmount) && !isBlank(h.contractAmount) ? ' (보증금 − 계약금)' : ''}{h.balanceDate ? ` · ${formatKoDate(h.balanceDate)}` : ' · 잔금일 미정'}</>],
-          ] as [string, React.ReactNode][]).map(([k, v]) => (
-            <div key={k} className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-0.5 py-2">
-              <dt className="text-[15px] text-muted-foreground">{k}</dt><dd className="text-right text-[15px] font-medium">{v}</dd>
-            </div>
-          ))}
-        </dl>
-        {house && (!h.contractDate || !h.balanceDate) && (
-          <button type="button" onClick={() => setEdit(true)} className="flex min-h-11 items-center justify-between gap-2 rounded-md bg-info-soft px-3 text-left text-[15px] font-medium text-info">
-            <span>신혼집 계약금·잔금 날짜 넣기</span><span className="shrink-0 text-sm font-semibold">입력 ›</span>
-          </button>
-        )}
-        {house && house.payments.length > 0 && (
-          <p className="text-[13px] text-muted-foreground">자기부담분이 결제 일정으로 들어가 대시보드 ‘쓸 돈’에 그 날짜에 보여요: {house.payments.map((x) => `${x.kind} ${fmtWon(x.amount)}`).join(' · ')}</p>
-        )}
-      </Card>
+      {topic('loan', (
+        <Card className="gap-0 p-4 sm:px-5">
+          <SectionHead title="전세대출">
+            <Button variant="ghost" size="sm" className="text-primary" onClick={() => setLoanEdit(true)}>고치기</Button>
+          </SectionHead>
+          <p className="num text-[15px]"><b className="text-lg">{fmtWon(p.loan)}</b>{!isBlank(h.loanExecuted) && won(h.loanExecuted) > 0 && <span className="text-[13px] text-muted-foreground"> (실행 금액)</span>}</p>
+          <ol aria-label="대출 상태" className="mt-2 grid grid-cols-4 gap-1">
+            {LOAN_STEPS.map((s, i) => (
+              <li key={s} aria-current={i === step ? 'step' : undefined}
+                className={cn('rounded-md px-1 py-2 text-center text-[13px] font-semibold', i === step ? 'bg-primary text-primary-foreground' : i < step ? 'bg-success-soft text-success' : 'bg-muted text-muted-foreground')}>{s}</li>
+            ))}
+          </ol>
+        </Card>
+      ))}
 
-      {/* 체크리스트 묶음 (기본 3개 + 직접 만든 묶음) */}
-      {groups.map((g) => {
-        const list = data.homeChecks.filter((x) => x.stage === g.id)
-        return (
-          <Card key={g.id} className="gap-1 p-4 sm:p-5">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="min-w-0 text-lg font-bold">{g.name}</h3>
-              <span className="flex shrink-0 items-center gap-1">
-                <span className="num text-sm text-muted-foreground">{list.filter((x) => x.done).length} / {list.length}</span>
-                <Button variant="ghost" size="sm" className="px-2 text-primary" aria-label={`${g.name} 묶음 ${g.builtin ? '이름 고치기' : '고치기'}`} onClick={() => setGroupEdit({ id: g.id, name: g.name, builtin: !!g.builtin })}>{g.builtin ? '이름 고치기' : '고치기'}</Button>
-              </span>
-            </div>
-            <Checklist items={list} addLabel={`${g.name} 확인할 것 추가`}
-              onToggle={(id, done) => setCheck((l) => { const x = l.find((k) => k.id === id); if (x) x.done = done })}
-              onSave={(r) => setCheck((l) => { const x = l.find((k) => k.id === r.id); if (x) x.name = r.name })}
-              onDelete={(id) => update((d) => { d.homeChecks = d.homeChecks.filter((k) => k.id !== id) })}
-              onAdd={(name) => setCheck((l) => { l.push({ id: uid('hc'), stage: g.id, name, done: false }) })} />
-          </Card>
-        )
-      })}
-      <button type="button" onClick={() => setGroupEdit({ id: '', name: '', builtin: false })}
-        className="flex min-h-12 items-center justify-center gap-2 rounded-xl border border-dashed text-[15px] font-semibold text-primary hover:bg-muted/50">
-        <Plus className="size-4" aria-hidden />체크리스트 묶음 추가
-      </button>
-      <p className="text-[13px] text-muted-foreground">기본 항목은 일반적인 안내 예시예요. 우리 상황에 맞게 고치거나 지워도 돼요.</p>
+      {topic('furniture')}
+
+      {topic('move', (
+        <Card className="gap-0 p-4 sm:px-5">
+          <div className="divide-y">{inputRow('입주일', h.moveIn && formatKoDate(h.moveIn), !h.moveIn)}</div>
+        </Card>
+      ))}
 
       <EntitySheet<HomeFund> open={edit} onOpenChange={setEdit} value={h} startInEdit title="신혼집 정보" view={null}
         edit={(d, set, valid) => {
@@ -179,18 +169,18 @@ export function Home({ data, update, toast }: ViewProps) {
               <MoneyInput label="잔금" placeholder={`비우면 ${fmtWon(Math.max(0, dp.deposit - dp.contract))}`} value={d.balanceAmount ?? ''} onChange={(v) => set((x) => ({ ...x, balanceAmount: v }))} onValidity={valid('ba')} />
               <DateInput label="잔금일" value={d.balanceDate ?? ''} onChange={(v) => set((x) => ({ ...x, balanceDate: v }))} />
             </div>
-            {dp.short > 0 && <p className="text-sm font-medium text-warning">보증금 − 대출 − 자기부담 = {fmtWon(dp.short)} 모자라요. 이 금액도 드는 돈에 넣어요.</p>}
+            {dp.short > 0 && <p className="text-sm font-medium text-warning">보증금 − 대출 − 자기부담 = {fmtWon(dp.short)} 모자라요. 이 금액도 비용에 넣어요.</p>}
           </>
         }}
         onSave={(d) => {
           const before = homeItem(data) ? itemAmounts(homeItem(data)!).effective : 0
           let after = 0
           update((x) => { x.homeFund = { ...x.homeFund, ...d, movedRows: x.homeFund.movedRows }; syncHomeItem(x); const it = homeItem(x); after = it ? itemAmounts(it).effective : 0 })
-          toast(before !== after ? `저장했어요 · 드는 돈의 전세 자기부담 ${fmtWon(before)} → ${fmtWon(after)}` : '저장했어요')
+          toast(before !== after ? `저장했어요 · 비용의 전세 자기부담 ${fmtWon(before)} → ${fmtWon(after)}` : '저장했어요')
         }} />
       {cost && (
         <EntitySheet<CostForm> asDialog open onOpenChange={(o) => !o && setCost(null)} value={cost} startInEdit view={null}
-          title={cost.id ? '신혼집에 드는 돈 고치기' : '신혼집에 드는 돈 추가'} description="신혼집 드는 돈에 들어가요. 결제일을 넣으면 그 달 쓸 돈에 나와요."
+          title={cost.id ? '신혼집 비용 고치기' : '신혼집 비용 추가'} 
           validate={(d) => [checkText(d.name, { required: true, max: 60, label: '이름' }).error, won(d.amount) === 0 ? '예상 금액을 넣어 주세요' : undefined].filter((e): e is string => !!e)}
           edit={(d, set, valid) => <>
             <TextInput label="이름" required max={60} placeholder="예: 입주 청소" value={d.name} onChange={(v) => set((x) => ({ ...x, name: v }))} />
@@ -199,7 +189,7 @@ export function Home({ data, update, toast }: ViewProps) {
             <PayerPicker label="낼 사람 (선택)" value={d.payer} onChange={(v) => set((x) => ({ ...x, payer: v }))} />
           </>}
           onSave={saveCost}
-          onDelete={cost.id ? () => deleteCost(cost.id) : undefined} deleteConfirm={`‘${cost.name}’ 항목을 지워요. 드는 돈에서도 빠져요.`} />
+          onDelete={cost.id ? () => deleteCost(cost.id) : undefined} deleteConfirm={`‘${cost.name}’ 항목을 지워요. 비용에서도 빠져요.`} />
       )}
       {groupEdit && (
         <EntitySheet<{ name: string }> asDialog open onOpenChange={(o) => !o && setGroupEdit(null)} value={{ name: groupEdit.name }} startInEdit view={null}
@@ -209,12 +199,21 @@ export function Home({ data, update, toast }: ViewProps) {
           onSave={(d) => {
             const name = checkText(d.name, { max: 30 }).value
             if (groupEdit.id) update((x) => renameCheckGroup(x, groupEdit.id, name))
-            else update((x) => addCheckGroup(x, name, uid('hg')))
+            else update((x) => addCheckGroup(x, name, uid('hg'), groupEdit.topic))
             toast(groupEdit.id ? '저장했어요' : `‘${name}’ 묶음을 만들었어요`)
           }}
           onDelete={groupEdit.id && !groupEdit.builtin ? () => deleteGroup(groupEdit.id) : undefined}
           deleteConfirm={`‘${groupEdit.name}’ 묶음과 그 안의 항목을 지워요.`} />
       )}
-    </>
+      {loanEdit && (
+        <EntitySheet<Pick<HomeFund, 'loanStatus' | 'loanExpected' | 'loanExecuted'>> open onOpenChange={(o) => !o && setLoanEdit(false)} value={{ loanStatus: loanStatus, loanExpected: h.loanExpected, loanExecuted: h.loanExecuted }} startInEdit view={null} title="전세대출"
+          edit={(d, set, valid) => <>
+            <SelectBox label="대출 상태" value={d.loanStatus} onChange={(v) => set((x) => ({ ...x, loanStatus: v }))} options={[...LOAN_STEPS, ...(!(LOAN_STEPS as readonly string[]).includes(d.loanStatus) ? [d.loanStatus] : [])]} />
+            <MoneyInput label="대출(예상 또는 승인 금액)" value={d.loanExpected} onChange={(v) => set((x) => ({ ...x, loanExpected: v }))} onValidity={valid('le')} />
+            <MoneyInput label="실행 금액" value={d.loanExecuted} onChange={(v) => set((x) => ({ ...x, loanExecuted: v }))} onValidity={valid('lx')} />
+          </>}
+          onSave={(d) => { update((x) => { Object.assign(x.homeFund, d); syncHomeItem(x) }); toast('저장했어요') }} />
+      )}
+    </Tabs>
   )
 }

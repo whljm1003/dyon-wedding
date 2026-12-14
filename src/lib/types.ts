@@ -8,7 +8,11 @@ export interface Task {
   kind?: TaskKind
   /** 정할 일을 '정했어요' 할 때 정한 내용 한 줄 */
   decision?: string
+  /** 새 필드(2026-12-14): 신혼집 준비의 주제 탭. 없으면 분류·제목으로 정한다(areas.homeTopicOfTask) */
+  homeTopic?: HomeTopic
 }
+/** 신혼집 준비 주제 탭: 계약 / 대출 / 가구·가전 / 이사·입주 */
+export type HomeTopic = 'contract' | 'loan' | 'furniture' | 'move'
 export interface WeddingItem { id: string; name: string; budget: Num; quote: Num; deposit: Num; balance: Num; due: string; status: string; notes: string }
 export interface VenueItem { id: string; name: string; unit: Num; qty: Num; amount: Num; status: string; notes: string }
 export interface HomeItem { id: string; name: string; budget: Num; actual: Num; due: string; status: string; notes: string }
@@ -95,8 +99,10 @@ export interface BudgetItem {
   needsCheck?: boolean
   /** 새 필드(2026-12-11): 다른 화면이 관리하는 항목 — 'homeOwnShare' = 신혼집 전세 자기부담금 */
   linked?: 'homeOwnShare' | 'guestExtra'
-  /** 새 필드(2026-12-13): 신혼집 화면에서 직접 추가한 '신혼집에 드는 돈' 항목 */
+  /** 새 필드(2026-12-13): 신혼집 화면에서 직접 추가한 '신혼집에 비용' 항목 */
   homeCost?: boolean
+  /** 새 필드(2026-12-14): 신혼집 준비 주제 탭. 없으면 대분류·항목으로 정한다 */
+  homeTopic?: HomeTopic
 }
 
 export interface MigrationRecord { source: 'wedding' | 'home'; legacyId: string; legacyName: string; itemId: string | null; carried: string[] }
@@ -164,7 +170,7 @@ export interface HomeFund {
 /** 신혼집 체크리스트 한 줄. stage = 묶음 id (기본 'contract' | 'balance' | 'loan', 직접 만든 묶음은 그 id) */
 export interface HomeCheck { id: string; stage: string; name: string; done: boolean }
 /** 신혼집 체크리스트 묶음 (새 필드 2026-12-13): 기본 3개는 이름만 고침, 직접 만든 묶음은 고치기·지우기 */
-export interface HomeCheckGroup { id: string; name: string; builtin?: boolean }
+export interface HomeCheckGroup { id: string; name: string; builtin?: boolean; /** 새 필드(2026-12-14): 주제 탭 */ homeTopic?: HomeTopic }
 
 /** 신혼여행 여행지 후보 */
 export interface TripCandidate { id: string; name: string; notes: string; cost: WonOrBlank; pros: string }
@@ -197,5 +203,5 @@ export interface PlannerData {
   homeCheckGroups?: HomeCheckGroup[]
 }
 
-/** 화면: 메뉴 4개(대시보드·결혼식 준비·신혼여행 준비·신혼집 준비) + 대시보드에서 여는 돈 자세히 */
+/** 화면: 메뉴 4개(대시보드·결혼식 준비·신혼여행 준비·신혼집 준비) + 대시보드에서 여는 자금 현황 */
 export type ViewKey = 'overview' | 'wedding' | 'honeymoon' | 'home' | 'money'

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addAreaMoney, areaCategories, AREAS, areaSummary, groupTasks, itemArea, taskArea } from './areas'
+import { addAreaMoney, areaCategories, AREAS, areaSummary, areaTasks, homeTopicOfGroup, homeTopicOfItem, homeTopicOfTask, isLate, itemArea, scheduleMonth, sortTasks, taskArea } from './areas'
 import { createDefaults } from './defaults'
 import { moneySummary } from './finance/people'
 import { budget, cat, finance, item, pay } from './finance/testkit'
@@ -56,23 +56,16 @@ describe('영역 세 개: 결혼식 · 신혼여행 · 신혼집', () => {
     expect(a[2]).toMatchObject({ need: 24_100_000, paid: 700_000 })
   })
 
-  it('할 일 진행: 분류가 맞는 할 일(안 해도 됨 제외) + 여행 준비할 것 · 신혼집 체크리스트', () => {
+  it('할 일 진행: 분류가 맞는 할 일(안 해도 됨 제외) + 그 영역 체크리스트 전부(업체 계약 전 확인 · 준비할 것 · 신혼집)', () => {
     const d = doc()
     const t = (p: Partial<Task>): Task => ({ id: Math.random().toString(36), month: '2030-03', category: '웨딩', name: 'x', priority: '보통', status: '미확인', due: '', notes: '', ...p })
     d.tasks = [t({ status: '완료' }), t({ month: '2030-01' }), t({ status: '해당 없음' }), t({ category: '신혼여행' }), t({ category: '자금' })]
     d.tripTasks = [{ id: 'a', name: 'a', notes: '', done: true }]
     d.homeChecks = [{ id: 'h', stage: 'contract', name: 'h', done: false }]
-    expect(areaSummary(d, 'wedding', T)).toMatchObject({ done: 1, total: 2, overdue: 1 })
+    d.checks = ['a', 'b']; d.checkDone = [true]
+    expect(areaSummary(d, 'wedding', T)).toMatchObject({ done: 2, total: 4, overdue: 1 })
     expect(areaSummary(d, 'trip', T)).toMatchObject({ done: 1, total: 2, overdue: 0 })
     expect(areaSummary(d, 'home', T)).toMatchObject({ done: 0, total: 1 })
-  })
-
-  it('할 일 묶기: 밀린 일 → 이번 달(끝난 것 포함) → 나중(달 순서)', () => {
-    const t = (id: string, month: string, status = '미확인'): Task => ({ id, month, category: '웨딩', name: id, priority: '보통', status, due: '', notes: '' })
-    const g = groupTasks([t('late', '2030-01'), t('doneOld', '2030-01', '완료'), t('now', '2030-03'), t('nowDone', '2030-03', '완료'), t('may', '2030-05'), t('apr', '2030-04'), t('skip', '2030-04', '해당 없음')], T)
-    expect(g.overdue.map((x) => x.id)).toEqual(['late'])
-    expect(g.thisMonth.map((x) => x.id)).toEqual(['now', 'nowDone'])
-    expect(g.later.map((x) => [x.month, x.list.map((y) => y.id)])).toEqual([['2030-04', ['apr']], ['2030-05', ['may']]])
   })
 
   it('+ 추가: 새 항목(결제일·낸 사람·이미 냄) → 영역 드는 돈·낸 돈과 총 필요한 돈이 같이 늘어난다', () => {
@@ -115,5 +108,45 @@ describe('영역 세 개: 결혼식 · 신혼여행 · 신혼집', () => {
     expect(areaCategories(d, 'trip').map((c) => c.id)).toEqual(['c-trip'])
     expect(areaCategories(d, 'home').map((c) => c.id)).toEqual(['c-move', 'c-furnish'])
     expect(areaCategories(d, 'wedding').map((c) => c.id)).toEqual(['c-ceremony', 'c-sdm', 'c-invite', 'c-reserve'])
+  })
+})
+
+describe('신혼집 주제 탭 · 일정 한 목록', () => {
+  const task = (p: Partial<Task>): Task => ({ id: Math.random().toString(36), month: '2030-03', category: '이사', name: 'x', priority: '보통', status: '미확인', due: '', notes: '', ...p })
+
+  it('주제 기본 배치: 전세 → 계약, 대출·보증 → 대출, 가구·가전 → 가구·가전, 나머지 → 이사·입주 (저장 값이 있으면 그대로)', () => {
+    const names = ['전세 예산·지역·자기자금 정리', '전세 계약 전 권리관계·대출·보증 확인', '대출 승인 받기', '필수 가구·가전 우선 구매', '이사 날짜 및 이사업체 예약', '입주·주소 변경·공과금 이전']
+    expect(names.map((name) => homeTopicOfTask({ name }))).toEqual(['contract', 'contract', 'loan', 'furniture', 'move', 'move'])
+    expect(homeTopicOfTask({ name: '전세 예산', homeTopic: 'move' })).toBe('move')
+    expect(homeTopicOfItem({ id: 'i-home-own', categoryId: 'c-home', linked: 'homeOwnShare', name: '' })).toBe('contract')
+    expect(homeTopicOfItem({ id: 'i-broker', categoryId: 'c-move', name: '부동산 중개수수료' })).toBe('contract')
+    expect(homeTopicOfItem({ id: 'i-reserve-loan', categoryId: 'c-reserve', name: '전세대출·보증보험 관련 비용' })).toBe('loan')
+    expect(homeTopicOfItem({ id: 'i-furnish', categoryId: 'c-furnish', name: '신혼 가구·가전' })).toBe('furniture')
+    expect(homeTopicOfItem({ id: 'i-moving', categoryId: 'c-move', name: '이사 비용' })).toBe('move')
+    expect([homeTopicOfGroup({ id: 'contract' }), homeTopicOfGroup({ id: 'balance' }), homeTopicOfGroup({ id: 'loan' }), homeTopicOfGroup({ id: 'hg1', homeTopic: 'move' })]).toEqual(['contract', 'contract', 'loan', 'move'])
+  })
+
+  it('전세·이사비 관련 자금 할 일은 신혼집으로(한 곳에서만 센다), 나머지 자금 할 일은 자금', () => {
+    const a = task({ category: '자금', name: '1~3월 전세 계약금·이사비 확보 계획' })
+    const b = task({ category: '자금', name: '이사 지출 결산 및 비상금 점검' })
+    const c = task({ category: '자금', name: '결혼·이사·신혼여행 예산을 분리해 자금 계획 수립' })
+    expect([taskArea(a), taskArea(b), taskArea(c)]).toEqual(['home', 'home', null])
+    expect(areaTasks([a, b, c], null)).toEqual([c])
+    expect(areaTasks([a, b, c], 'home')).toEqual([a, b])
+    expect(homeTopicOfTask(a)).toBe('contract')
+    expect(homeTopicOfTask(b)).toBe('move')
+  })
+
+  it('한 목록: 안 끝난 것 일정순(날짜, 없으면 그 달 끝) → 끝난 것 맨 아래, 안 해도 됨은 빠짐 · 지난 일정 표시', () => {
+    const l = sortTasks([
+      task({ id: 'done', month: '2030-01', status: '완료' }), task({ id: 'apr', month: '2030-04' }), task({ id: 'mar20', due: '2030-03-20' }),
+      task({ id: 'mar', month: '2030-03' }), task({ id: 'jan', month: '2030-01' }), task({ id: 'skip', status: '해당 없음' }),
+    ])
+    expect(l.map((t) => t.id)).toEqual(['jan', 'mar20', 'mar', 'apr', 'done'])
+    expect(isLate(task({ month: '2030-01' }), T)).toBe(true)
+    expect(isLate(task({ due: '2030-03-10' }), T)).toBe(true)
+    expect(isLate(task({ month: '2030-03' }), T)).toBe(false)
+    expect(isLate(task({ month: '2030-01', status: '완료' }), T)).toBe(false)
+    expect(scheduleMonth(task({ month: '2030-03', due: '2030-04-02' }))).toBe('2030-04')
   })
 })

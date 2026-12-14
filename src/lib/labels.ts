@@ -11,19 +11,19 @@ export const VIEW_LABELS: Record<ViewKey, string> = {
   wedding: '결혼식 준비',
   honeymoon: '신혼여행 준비',
   home: '신혼집 준비',
-  money: '돈 자세히',
+  money: '자금 현황',
 }
 
 /** 모바일 하단 탭의 짧은 이름 */
-export const TAB_LABELS: Record<ViewKey, string> = { overview: '대시보드', wedding: '결혼식', honeymoon: '신혼여행', home: '신혼집', money: '돈' }
+export const TAB_LABELS: Record<ViewKey, string> = { overview: '대시보드', wedding: '결혼식', honeymoon: '신혼여행', home: '신혼집', money: '자금' }
 
-/** 머리말 [제목, 한 줄 설명] — 영역 화면의 설명은 화면이 '할 일 n/m 완료 · 드는 돈 …' 요약으로 바꿔 넣는다 */
+/** 머리말 [제목, 한 줄 설명] — 영역 화면의 설명은 '할 일 n/m · 비용 · 낼 돈' 요약으로 바꿔 넣는다 */
 export const VIEW_TITLES: Record<ViewKey, [string, string]> = {
   overview: ['오늘의 준비 현황', ''],
   wedding: [VIEW_LABELS.wedding, ''],
   honeymoon: [VIEW_LABELS.honeymoon, ''],
   home: [VIEW_LABELS.home, ''],
-  money: [VIEW_LABELS.money, '가진 돈 · 매달 저축 · 쓴 돈 · 축의금 예상'],
+  money: [VIEW_LABELS.money, ''],
 }
 
 /** 다른 화면 안내 문구에서 가리킬 때 쓰는 이름 */

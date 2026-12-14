@@ -1,8 +1,6 @@
 import { Plus } from 'lucide-react'
 import { useState } from 'react'
-import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { EntitySheet } from './EntitySheet'
 import { TextInput } from './form'
@@ -23,14 +21,8 @@ export function Checklist({ items, onToggle, onSave, onDelete, onAdd, addLabel, 
   addLabel: string
   withNotes?: boolean
 }) {
-  const [name, setName] = useState('')
-  const [err, setErr] = useState('')
   const [open, setOpen] = useState<CheckRow | null>(null)
-  const add = () => {
-    const c = checkText(name, { required: true, max: 80, label: '항목' })
-    if (c.error) { setErr(c.error); return }
-    onAdd(c.value); setName(''); setErr('')
-  }
+  const [adding, setAdding] = useState(false)
   return (
     <div className="grid gap-2">
       <ul className="divide-y">
@@ -44,21 +36,22 @@ export function Checklist({ items, onToggle, onSave, onDelete, onAdd, addLabel, 
                 <span className={cn('block text-[15px] font-medium group-hover/ck:text-primary', x.done && 'text-muted-foreground line-through')}>{x.name}</span>
                 {x.notes && <span className="block text-[13px] text-muted-foreground">{x.notes}</span>}
               </span>
-              <span className="shrink-0 text-[13px] font-semibold text-muted-foreground group-hover/ck:text-primary">고치기</span>
             </button>
           </li>
         ))}
-        {items.length === 0 && <li className="py-3 text-[15px] text-muted-foreground">항목이 없어요. 아래에서 추가하세요.</li>}
+        {items.length === 0 && <li className="py-3 text-[15px] text-muted-foreground">아직 없어요.</li>}
       </ul>
-      <form className="flex items-start gap-2" onSubmit={(e) => { e.preventDefault(); add() }}>
-        <div className="min-w-0 flex-1">
-          <Input placeholder={addLabel} aria-label={addLabel} value={name} maxLength={100} aria-invalid={!!err || undefined} onChange={(e) => { setName(e.target.value); setErr('') }} />
-          {err && <p role="alert" className="mt-1 text-sm font-medium text-destructive">{err}</p>}
-        </div>
-        <Button type="submit" variant="outline" className="shrink-0"><Plus className="size-5" />추가</Button>
-      </form>
+      <button type="button" onClick={() => setAdding(true)} className="flex min-h-11 w-full items-center gap-2 text-left text-[15px] font-semibold text-primary hover:bg-muted/50">
+        <Plus className="size-4" aria-hidden />{addLabel}
+      </button>
+      {adding && (
+        <EntitySheet<{ name: string }> asDialog open onOpenChange={(o) => !o && setAdding(false)} value={{ name: '' }} startInEdit view={null} title={addLabel}
+          validate={(d) => [checkText(d.name, { required: true, max: 80, label: '항목' }).error].filter((e): e is string => !!e)}
+          edit={(d, set) => <TextInput label="항목" required max={80} value={d.name} onChange={(v) => set(() => ({ name: v }))} />}
+          onSave={(d) => onAdd(checkText(d.name, { max: 80 }).value)} />
+      )}
       {open && (
-        <EntitySheet<CheckRow> asDialog open onOpenChange={(o) => !o && setOpen(null)} value={open} startInEdit view={null} title="항목 고치기"
+        <EntitySheet<CheckRow> asDialog open onOpenChange={(o) => !o && setOpen(null)} value={open} startInEdit view={null} title="항목"
           validate={(d) => [checkText(d.name, { required: true, max: 80, label: '항목' }).error].filter((e): e is string => !!e)}
           edit={(d, set) => <>
             <TextInput label="항목" required max={80} value={d.name} onChange={(v) => set((x) => ({ ...x, name: v }))} />

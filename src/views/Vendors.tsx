@@ -1,12 +1,9 @@
-import { Check, ExternalLink, Plus, Store } from 'lucide-react'
+import { Check, ExternalLink } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
-import { cn } from '@/lib/utils'
-import { EmptyState, Section, ShowMore } from '../components/common'
 import { DetailList, EntitySheet, ListRow } from '../components/EntitySheet'
 import { DateInput, MoneyInput, SelectBox, TextInput } from '../components/form'
-import { Pill, StatusPill } from '../components/status'
+import { Pill } from '../components/status'
 import { formatKoDate } from '../lib/dates'
 import { itemAmounts } from '../lib/finance/budget'
 import { VENDOR_CATEGORIES, VENDOR_STATUSES } from '../lib/defaults'
@@ -14,6 +11,8 @@ import { uid } from '../lib/format'
 import { fmtWon, isBlank } from '../lib/money'
 import { checkText } from '../lib/validate'
 import type { BudgetItem, Num, Vendor } from '../lib/types'
+import { Card } from '@/components/ui/card'
+import { AddRow, OpenRow, SectionHead } from '../components/AreaSections'
 import type { ViewProps } from './types'
 
 const isUrl = (s: string) => /^https?:\/\//.test(s.trim())
@@ -27,32 +26,20 @@ export function Vendors({ data, update, toast, openItem }: ViewProps & { openIte
 
   return (
     <>
-      <Section title="업체" description={`${data.vendors.length}곳 · 눌러서 보고 수정해요`} info="결제 일정은 ‘드는 돈’ 항목 편집의 ‘업체 연결’에서 이 업체를 골라 관리해요."
-        actions={<Button size="sm" onClick={() => setOpen(blankVendor())}><Plus className="size-4" />업체 추가</Button>}>
-        {data.vendors.length === 0 ? <EmptyState icon={Store} title="등록된 업체가 없어요">‘업체 추가’로 시작하세요.</EmptyState> : (
-          <ShowMore items={data.vendors} limit={8} noun="업체" render={(x) => {
-            // 제목은 무슨 업체인지(분류), 그 아래 업체 이름·상태, 오른쪽 금액(견적, 없으면 연결된 지출 항목 합계)
-            const items = linked(x.id)
-            const linkedSum = items.reduce((s, i) => s + itemAmounts(i).base, 0)
-            return (
-              <ListRow key={x.id} onOpen={() => setOpen(x)} title={x.category}
-                meta={<><span className="text-foreground/80">{x.name || '이름 없음'}</span><VendorStatus v={x} items={items} />{x.due && <span className="keep">지급 {formatKoDate(x.due, { year: false })}</span>}</>}
-                right={!isBlank(x.quote) ? <><div className="text-[13px] text-muted-foreground">견적</div><b>{fmtWon(x.quote)}</b></>
-                  : linkedSum ? <><div className="text-[13px] text-muted-foreground">지출 항목</div><b>{fmtWon(linkedSum)}</b></> : undefined} />
-            )
-          }} />
-        )}
-      </Section>
-      <Section title="업체 계약 전 확인" description={`${data.checkDone.filter(Boolean).length} / ${data.checks.length} 확인`}>
+      {/* 업체 한 줄씩: 분류 · 이름 / 상태 글씨 · 금액. 누르면 업체 시트 */}
+      <Card className="gap-0 p-4 sm:px-5">
+        <SectionHead title={<>업체 <span className="num text-sm font-normal text-muted-foreground">{data.vendors.length}곳</span></>} />
         <div className="divide-y">
-          {data.checks.map((x, i) => (
-            <label key={i} className="flex min-h-12 cursor-pointer items-center gap-3 py-2">
-              <Checkbox className="size-6" checked={!!data.checkDone[i]} onCheckedChange={(c) => update((d) => { d.checkDone[i] = !!c })} />
-              <span className={cn('font-medium', data.checkDone[i] && 'text-muted-foreground line-through')}>{x}</span>
-            </label>
-          ))}
+          {data.vendors.map((x) => {
+            const items = linked(x.id)
+            const amount = !isBlank(x.quote) ? Number(x.quote) : items.reduce((t, i) => t + itemAmounts(i).base, 0)
+            return <OpenRow key={x.id} title={<>{x.category} <span className="font-normal text-muted-foreground">· {x.name || '이름 없음'}</span></>}
+              value={amount ? fmtWon(amount) : undefined} sub={vendorState(x, items)} onClick={() => setOpen(x)} />
+          })}
+          {data.vendors.length === 0 && <p className="py-3 text-[15px] text-muted-foreground">아직 없어요</p>}
         </div>
-      </Section>
+        <AddRow label="업체 추가" onClick={() => setOpen(blankVendor())} />
+      </Card>
 
       {open && cur && (
         <EntitySheet<Vendor>
@@ -119,7 +106,15 @@ export function Vendors({ data, update, toast, openItem }: ViewProps & { openIte
   )
 }
 
-/** 업체 상태 칩: 연결된 지출 항목 중 계약이 있으면 '계약'(저장된 상태값은 그대로), 아니면 저장된 상태 (B6) */
+/** 업체 상태 쉬운 말: 연결 항목에 계약 금액이 있거나 계약 완료면 '계약함', 다 냈으면 '다 냄', 그 밖은 '알아보는 중' (저장 값은 그대로) */
+export function vendorState(v: Vendor, items: BudgetItem[]): string {
+  if (items.length && items.every((i) => { const a = itemAmounts(i); return a.base > 0 && a.paid >= a.base })) return '다 냄'
+  if (items.some((i) => !isBlank(i.contract)) || /계약/.test(v.status)) return '계약함'
+  return '알아보는 중'
+}
+
+/** 업체 상태 칩 (업체 시트 머리) */
 function VendorStatus({ v, items }: { v: Vendor; items: BudgetItem[] }) {
-  return items.some((i) => !isBlank(i.contract)) ? <Pill tone="success" icon={Check}>계약</Pill> : <StatusPill status={v.status} />
+  const st = vendorState(v, items)
+  return <Pill tone={st === '알아보는 중' ? 'neutral' : 'success'} icon={st === '알아보는 중' ? undefined : Check}>{st}</Pill>
 }

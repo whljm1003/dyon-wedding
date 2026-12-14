@@ -6,7 +6,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { cn } from '@/lib/utils'
 import { blankPayment } from '../lib/budgetMigrate'
 import { formatKoDate, formatKoMonth } from '../lib/dates'
-import { STATUSES, VENDOR_CATEGORIES } from '../lib/defaults'
+import { VENDOR_CATEGORIES } from '../lib/defaults'
 import { itemAmounts } from '../lib/finance/budget'
 import { installmentProgress, installmentSchedule, isInstallment, paymentDate } from '../lib/finance/payments'
 import { uid } from '../lib/format'
@@ -18,7 +18,7 @@ import { Callout, setPaymentPaid } from './common'
 import { PayerPicker } from './PayerPicker'
 import { DetailList, EntitySheet, ShowErrorsContext } from './EntitySheet'
 import { DateInput, IntInput, MoneyInput, MonthSelect, SelectBox, TextInput } from './form'
-import { Pill, StatusPill } from './status'
+import { Pill } from './status'
 
 const KINDS: PaymentKind[] = ['계약금', '중도금', '잔금', '기타']
 const NEW_VENDOR = '__new_vendor__'
@@ -74,12 +74,10 @@ export function ItemSheet({ item, isNew, categories, vendors, update, onSave, on
     <>
     <EntitySheet<BudgetItem>
       open onOpenChange={(o) => !o && onClose()} value={item} startInEdit={isNew}
-      title={isNew ? '예산 항목 추가' : item.name}
+      title={isNew ? '비용 항목 추가' : item.name}
       badges={isNew ? undefined : <>
-        {/* 실제 계약 금액이 있으면 '미확인' 같은 상태 칩 대신 '계약'만 (B5) */}
-        {isBlank(item.contract) && <StatusPill status={item.status} />}
-        {!isBlank(item.contract) && <Pill tone="success">계약</Pill>}
-        {item.confirmed && <Pill tone="success">확정</Pill>}
+        {/* 쉬운 말 상태: 다 냄 / 계약함 / 알아보는 중 (저장된 상태 값은 그대로) */}
+        {a.base > 0 && a.paid >= a.base ? <Pill tone="success">다 냄</Pill> : !isBlank(item.contract) || item.confirmed ? <Pill tone="success">계약함</Pill> : <Pill tone="neutral">알아보는 중</Pill>}
         {item.undecided && <Pill tone="neutral">할지 미정</Pill>}
         {item.coveredByVenue && <Pill tone="neutral">예식장 계약에 포함</Pill>}
         {check && <Pill tone="warning" icon={AlertCircle}>확인 필요</Pill>}
@@ -94,14 +92,13 @@ export function ItemSheet({ item, isNew, categories, vendors, update, onSave, on
           </Callout>
         )}
         <div className="grid grid-cols-3 gap-2 text-center">
-          <div className="rounded-md bg-muted/60 p-3"><div className="text-sm text-balance text-muted-foreground">이 항목에 드는 돈</div><b className="num text-lg">{fmtWon(a.effective)}</b></div>
-          <div className="rounded-md bg-success-soft p-3"><div className="text-sm text-balance text-muted-foreground">쓴 돈</div><b className="num text-lg text-success">{fmtWon(a.paid)}</b></div>
-          <div className="rounded-md bg-muted/60 p-3"><div className="text-sm text-balance text-muted-foreground">앞으로 쓸 돈</div><b className="num text-lg">{fmtWon(a.remaining)}</b></div>
+          <div className="rounded-md bg-muted/60 p-3"><div className="text-sm text-balance text-muted-foreground">비용</div><b className="num text-lg">{fmtWon(a.effective)}</b></div>
+          <div className="rounded-md bg-success-soft p-3"><div className="text-sm text-balance text-muted-foreground">낸 돈</div><b className="num text-lg text-success">{fmtWon(a.paid)}</b></div>
+          <div className="rounded-md bg-muted/60 p-3"><div className="text-sm text-balance text-muted-foreground">낼 돈</div><b className="num text-lg">{fmtWon(a.remaining)}</b></div>
         </div>
         <DetailList rows={[
-          ['목표 금액', fmtWon(item.target)],
-          ['예상 비용·견적', fmtWon(item.estimate)],
-          ['실제 계약 금액', isBlank(item.contract) ? '' : fmtWon(item.contract)],
+          ['비용', a.base ? fmtWon(isBlank(item.estimate) ? item.target : item.estimate) : ''],
+          ['계약 금액', isBlank(item.contract) ? '' : fmtWon(item.contract)],
           ['대분류', categories.find((c) => c.id === item.categoryId)?.name ?? ''],
           ['업체', vendor ? `${vendor.category} · ${vendor.name}` : ''],
           ['메모', item.notes],
@@ -159,6 +156,8 @@ function ItemEditForm({ x, setX, valid, categories, vendors, update }: {
 }) {
   // '+ 새 업체 추가': 이름만 받아 업체를 만들고 바로 연결(B4). 분류는 항목의 대분류에서
   const [newVendor, setNewVendor] = useState(false)
+  // '비용' 칸이 고칠 저장 필드: 견적이 있으면 견적, 없으면 목표 금액 (편집 중에 바뀌지 않게 처음 값으로 고정)
+  const [costKey] = useState<'estimate' | 'target'>(() => (isBlank(x.estimate) ? 'target' : 'estimate'))
   const catName = categories.find((c) => c.id === x.categoryId)?.name ?? ''
   const vendorCategory = VENDOR_CATEGORIES.find((v) => catName.includes(v)) ?? (catName || '기타')
   const today = todayStr()
@@ -171,14 +170,11 @@ function ItemEditForm({ x, setX, valid, categories, vendors, update }: {
       <div>
         <TextInput label="항목명" required max={40} value={x.name} onChange={(v) => set('name', v)} />
       </div>
+      <SelectBox label="대분류" value={x.categoryId} onChange={(v) => set('categoryId', v)} options={categories.map((c) => ({ value: c.id, label: c.name }))} />
+      {/* 금액은 두 칸: 비용(견적이 있으면 견적, 없으면 목표 금액 칸을 고친다 — 저장 필드는 그대로)과 계약 금액(있으면 계약 금액이 비용이 됨) */}
       <div className="grid gap-4 sm:grid-cols-2">
-        <SelectBox label="대분류" value={x.categoryId} onChange={(v) => set('categoryId', v)} options={categories.map((c) => ({ value: c.id, label: c.name }))} />
-        <SelectBox label="상태" value={x.status} onChange={(v) => set('status', v)} options={STATUSES} />
-      </div>
-      <div className="grid gap-4 sm:grid-cols-3">
-        <MoneyInput label="목표 금액" value={x.target} onChange={(v) => set('target', v)} onValidity={valid('target')} />
-        <MoneyInput label="예상 비용·견적" value={x.estimate} onChange={(v) => set('estimate', v)} onValidity={valid('estimate')} />
-        <MoneyInput label="실제 계약 금액" value={x.contract} onChange={(v) => set('contract', v)} onValidity={valid('contract')} warning={issues.fields.contract?.warning} />
+        <MoneyInput label="비용" value={x[costKey]} onChange={(v) => set(costKey, v)} onValidity={valid('cost')} />
+        <MoneyInput label="계약 금액" placeholder="계약하면 넣기" value={x.contract} onChange={(v) => set('contract', v)} onValidity={valid('contract')} warning={issues.fields.contract?.warning} />
       </div>
       {/* 세로 목록: 제목 한 줄 + 설명 한 줄, 오른쪽에 체크 (좁은 칸에 세 칸으로 나뉘어 줄이 끊기지 않게) */}
       <div role="group" aria-label="항목 상태" className="divide-y rounded-md border bg-card">

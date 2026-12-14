@@ -1,6 +1,6 @@
 import { blankPayment } from './budgetMigrate'
 import { isBlank, won } from './money'
-import type { BudgetItem, HomeCheck, HomeCheckGroup, HomeFund, Payer, PlannerData } from './types'
+import type { BudgetItem, HomeCheck, HomeCheckGroup, HomeFund, HomeTopic, Payer, PlannerData } from './types'
 
 /**
  * 신혼집 전세 자기부담금을 예산에 결제 일정으로 넣는다(오너 결정 2026-12-11).
@@ -69,8 +69,8 @@ export function syncHomeItem(d: PlannerData) {
   item.payments = [...pays, ...item.payments.filter((x) => x.id !== PAY_CONTRACT && x.id !== PAY_BALANCE)]
 }
 
-// ── 신혼집에 드는 돈: 신혼집 화면에서 직접 추가하는 예산 항목 (예산의 신혼집 대분류 세부 항목) ──
-/** 신혼집에 드는 돈이 들어가는 예산 대분류 */
+// ── 신혼집에 비용: 신혼집 화면에서 직접 추가하는 예산 항목 (예산의 신혼집 대분류 세부 항목) ──
+/** 신혼집에 비용이 들어가는 예산 대분류 */
 export const HOME_COST_CATEGORY = 'c-move'
 export const HOME_COST_PAYMENT = 'pay-home-cost'
 
@@ -122,8 +122,8 @@ export const DEFAULT_CHECK_GROUPS: HomeCheckGroup[] = [
 export const homeCheckGroups = (d: Pick<PlannerData, 'homeCheckGroups'>): HomeCheckGroup[] => d.homeCheckGroups?.length ? d.homeCheckGroups : DEFAULT_CHECK_GROUPS
 
 /** 묶음 추가: 빈 체크리스트 */
-export function addCheckGroup(d: PlannerData, name: string, id: string) {
-  d.homeCheckGroups = [...homeCheckGroups(d).map((g) => ({ ...g })), { id, name }]
+export function addCheckGroup(d: PlannerData, name: string, id: string, homeTopic?: HomeTopic) {
+  d.homeCheckGroups = [...homeCheckGroups(d).map((g) => ({ ...g })), { id, name, ...(homeTopic ? { homeTopic } : {}) }]
 }
 /** 묶음 이름 고치기 (기본 묶음도 이름은 고칠 수 있음) */
 export function renameCheckGroup(d: PlannerData, id: string, name: string) {
