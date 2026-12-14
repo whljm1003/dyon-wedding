@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isOverdueTask, moveTasks, skipTasks, tasksToAttend } from './tasks'
+import { isOverdueTask, moveLateTo, moveTasks, skipTasks, tasksToAttend } from './tasks'
 import { monthStats } from '../components/MonthCard'
 import type { Task } from './types'
 
@@ -34,5 +34,15 @@ describe('체크리스트 밀린 일: 이번 달로 옮기기·안 해도 됨', 
     expect(list.length).toBe(4)
     expect(list.filter((x) => isOverdueTask(x, '2026-12'))).toEqual([])
     expect(monthStats(list, '2026-12')).toEqual({ total: 1, done: 1, pct: 100 })
+  })
+})
+
+describe('지난 일 이번 달로 (대시보드 버튼)', () => {
+  it('달을 이번 달로, 지난 날짜는 비우고, 되돌리기용 원래 값을 돌려준다', () => {
+    const t = (id: string, month: string, due = ''): Task => ({ id, month, due, category: '웨딩', name: id, priority: '보통', status: '미확인', notes: '' })
+    const list = [t('a', '2026-10'), t('b', '2026-11', '2026-11-03'), t('c', '2026-10')]
+    const prev = moveLateTo(list, ['a', 'b'], '2026-12', '2026-12-14')
+    expect(list.map((x) => [x.month, x.due])).toEqual([['2026-12', ''], ['2026-12', ''], ['2026-10', '']])
+    expect(prev).toEqual({ a: { month: '2026-10', due: '' }, b: { month: '2026-11', due: '2026-11-03' } })
   })
 })

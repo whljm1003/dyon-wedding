@@ -1,4 +1,4 @@
-import { AlertTriangle, ChevronRight } from 'lucide-react'
+import { AlertTriangle, ChevronRight, Plus } from 'lucide-react'
 import { toast as sonner } from 'sonner'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
@@ -91,8 +91,14 @@ export function Home({ data, update, toast, tab, setTab }: ViewProps & { tab: st
   const topic = (k: HomeTopic, info?: React.ReactNode) => (
     <TabsContent key={k} value={k}>
       {info}
-      <TaskList data={data} update={update} toast={toast} area="home" filter={topicTasks(k)} homeTopic={k} />
-      <ChecklistGroups groups={topicGroups(k)} footer={<AddRow label="체크리스트 묶음 추가" onClick={() => setGroupEdit({ id: '', name: '', builtin: false, topic: k })} />} />
+      {/* 체크리스트 묶음이 없으면 빈 카드 대신 할 일 카드 맨 아래 작은 링크 */}
+      <TaskList data={data} update={update} toast={toast} area="home" filter={topicTasks(k)} homeTopic={k}
+        footer={topicGroups(k).length === 0 && (
+          <button type="button" data-add-group="" onClick={() => setGroupEdit({ id: '', name: '', builtin: false, topic: k })} className="mt-1 flex min-h-11 items-center gap-1 self-start text-sm font-semibold text-primary hover:underline">
+            <Plus className="size-4" aria-hidden />체크리스트 묶음 추가
+          </button>
+        )} />
+      {topicGroups(k).length > 0 && <ChecklistGroups groups={topicGroups(k)} footer={<AddRow label="체크리스트 묶음 추가" onClick={() => setGroupEdit({ id: '', name: '', builtin: false, topic: k })} />} />}
       <AreaCost data={data} update={update} toast={toast} area="home" items={topicItems(k)} homeTopic={k} onOpenItem={openCostItem} />
     </TabsContent>
   )

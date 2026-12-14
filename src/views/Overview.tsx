@@ -18,7 +18,9 @@ import { addMonths, daysBetween, monthOf, monthText, todayStr } from '../lib/mon
 import { monthPlan, type MonthPlan } from '../lib/plan'
 import type { Payment, Task } from '../lib/types'
 import { MoreInfo, NeedBreakdown, PAYER_LABEL, ShortageLine, SplitLine } from './Money'
-import { scheduleText } from '../components/AreaSections'
+import { scheduleText, skipTask } from '../components/AreaSections'
+import { moveLateTo } from '../lib/tasks'
+import { toast as sonner } from 'sonner'
 import { toggleTask, type ViewProps } from './types'
 import { AREA_LABEL, AREAS, areaSummary, isLate, itemArea, taskTag, type Area, type AreaSummary } from '../lib/areas'
 
@@ -58,6 +60,14 @@ export function Overview({ data, update, toast, goView }: ViewProps & { goView: 
   const s = moneySummary(data, today)
   const areas = AREAS.map((k) => areaSummary(data, k, today))
   const dday = f.weddingDate ? daysBetween(today, f.weddingDate) : 0
+  const moveLate = (ids: string[]) => {
+    let prev: ReturnType<typeof moveLateTo> = {}
+    update((d) => { prev = moveLateTo(d.tasks, ids, tm, today) })
+    sonner.success(`지난 일 ${ids.length}개를 ${monthText(tm)}로 옮겼어요`, {
+      action: { label: '되돌리기', onClick: () => update((d) => { for (const t of d.tasks) if (prev[t.id]) { t.month = prev[t.id].month; t.due = prev[t.id].due } }) },
+      duration: 6000,
+    })
+  }
   const plans = [monthPlan(data, tm, today), monthPlan(data, addMonths(tm, 1), today)]
   const planThisMonth = (['groom', 'bride'] as const).some((pid) => saveTarget(f, pid, tm) > 0)
   const saveLine = (['groom', 'bride'] as const).map((pid) => {
@@ -121,7 +131,7 @@ export function Overview({ data, update, toast, goView }: ViewProps & { goView: 
             onAddDate={(itemId, amount) => setPayFor({ id: itemId, start: { preset: { kind: '잔금', amount } } })}
             onPaid={(itemId, payment, name) => setPaymentPaid(update, itemId, payment.id, !payment.paid, name, today)}
             onToggle={(t, dn) => toggleTask(update, t.id, dn)} onOpenTask={setOpenTask} onDecide={setDecide}
-            goView={goView} />
+            goView={goView} onMoveLate={i === 0 ? moveLate : undefined} />
         ))}
       </div>
 
@@ -133,7 +143,7 @@ export function Overview({ data, update, toast, goView }: ViewProps & { goView: 
           edit={(d, set) => <TextInput label="정한 내용 (한 줄)" max={100} placeholder="예: A 스튜디오로" value={d.decision} onChange={(v) => set(() => ({ decision: v }))} />}
           onSave={(d) => { update((x) => { const t = x.tasks.find((k) => k.id === decide.id); if (t) { t.status = '완료'; t.decision = d.decision.trim() } }); toast(`‘${decide.name}’ 정했어요`) }} />
       )}
-      {openTask && <TaskSheet task={openTask} open onOpenChange={(o) => !o && setOpenTask(null)} update={update} />}
+      {openTask && <TaskSheet task={openTask} open onOpenChange={(o) => !o && setOpenTask(null)} update={update} onSkip={() => skipTask(update, openTask)} />}
       {payFor && <ItemSheetById data={data} update={update} toast={toast} id={payFor.id} onClose={() => setPayFor(null)} startPayment={payFor.start} />}
     </>
   )
@@ -143,15 +153,22 @@ export function Overview({ data, update, toast, goView }: ViewProps & { goView: 
 const Tag = ({ children }: { children: React.ReactNode }) => <span className="shrink-0 text-[13px] font-normal text-muted-foreground">{children}</span>
 
 /** 이번 달 / 다음 달 묶음 */
-function PlanCard({ plan, title, today, onAdd, onPay, onAddDate, onPaid, onToggle, onOpenTask, onDecide, goView }: {
+function PlanCard({ plan, title, today, onAdd, onPay, onAddDate, onPaid, onToggle, onOpenTask, onDecide, goView, onMoveLate }: {
   plan: MonthPlan; title: string; today: string; onAdd: () => void
   onPay: (itemId: string, paymentId: string) => void; onAddDate: (itemId: string, amount: number) => void
   onPaid: (itemId: string, payment: Payment, name: string) => void
   onToggle: (t: Task, done: boolean) => void; onOpenTask: (t: Task) => void; onDecide: (t: Task) => void
   goView: Go
+  onMoveLate?: (ids: string[]) => void
 }) {
   const empty = !plan.spend.length && !plan.decide.length && !plan.todo.length
-  const sub = (label: string, n: number) => <h4 className="mt-2 text-sm font-bold text-muted-foreground">{label} <span className="num font-normal">{n}</span></h4>
+  const sub = (label: string, n: number, right?: React.ReactNode) => (
+    <div className="mt-2 flex min-h-9 items-center justify-between gap-2">
+      <h4 className="text-sm font-bold text-muted-foreground">{label} <span className="num font-normal">{n}</span></h4>{right}
+    </div>
+  )
+  // 이번 달 묶음: 지난 일정인데 안 끝난 할 일을 한 번에 이번 달로(선택 모드 없이)
+  const late = plan.todo.flatMap((e) => (e.type === 'task' && isLate(e.task, today) ? [e.task.id] : []))
   return (
     <Card className="gap-1 p-4 sm:px-5 sm:py-4">
       <div className="flex items-center justify-between gap-2">
@@ -198,7 +215,9 @@ function PlanCard({ plan, title, today, onAdd, onPay, onAddDate, onPaid, onToggl
         </ul>
       </>}
 
-      {plan.todo.length > 0 && <>{sub('할 일', plan.todo.length)}
+      {plan.todo.length > 0 && <>{sub('할 일', plan.todo.length, onMoveLate && late.length > 0 && (
+        <Button variant="outline" size="sm" data-move-late="" onClick={() => onMoveLate(late)}>지난 일 {late.length}개 이번 달로</Button>
+      ))}
         <ul className="divide-y">
           {plan.todo.map((e) => e.type === 'homeDates' ? (
             <li key="homeDates" className="flex min-h-12 items-center gap-2 py-1">
@@ -235,7 +254,7 @@ function CompactTask({ task: x, today, onToggle, onOpen }: { task: Task; today: 
         <span className="flex min-w-0 flex-1 flex-col gap-0.5 @[22rem]:flex-row @[22rem]:items-center @[22rem]:gap-2">
           <span className={cn('flex min-w-0 flex-1 items-center gap-2 text-[15px] font-medium', done && 'text-muted-foreground line-through')}><Urgent task={x} /><span className="line-clamp-2 min-w-0">{x.name}</span></span>
           <span className="flex shrink-0 items-center gap-1.5 text-[13px] text-muted-foreground">
-            {isLate(x, today) && <span className="num font-semibold text-warning">{scheduleText(x, today)}</span>}
+            {(isLate(x, today) || x.due) && <span className={cn('num', isLate(x, today) ? 'font-semibold text-warning' : 'text-muted-foreground')}>{scheduleText(x, today)}</span>}
             <span>{taskTag(x)}</span>
           </span>
         </span>

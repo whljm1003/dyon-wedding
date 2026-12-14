@@ -313,6 +313,14 @@ for (const w of WIDTHS) {
     if (await clickFirst('[data-slot=sheet-content] button:has-text("예식장 계약서 세부")')) await check('예식장 계약서 시트', 'sheet')
     await closeAll()
   }
+  // 체크리스트 묶음이 없는 탭은 빈 카드 대신 할 일 카드 아래 작은 링크
+  await go('home/furniture')
+  if (await page.locator('main [data-slot=card]:has(h3:text-is("체크리스트"))').count()) { report.push({ width: w, where: '신혼집 가구·가전', type: '빈 카드', detail: '묶음 없는 체크리스트 카드가 보임' }); total++ }
+  if (!(await page.locator('main button[data-add-group]').count())) { report.push({ width: w, where: '신혼집 가구·가전', type: '링크 없음', detail: '체크리스트 묶음 추가 링크가 없음' }); total++ }
+  // 영역 머리 요약: 줄 끝에 '·'가 남지 않게(항목 단위 줄바꿈)
+  await go('home')
+  const dotEnd = await page.evaluate(() => [...document.querySelectorAll('[data-area-summary] > span')].some((e) => getComputedStyle(e).whiteSpace !== 'nowrap'))
+  if (dotEnd) { report.push({ width: w, where: '영역 머리', type: '항목 중간 줄바꿈', detail: '요약 항목이 nowrap이 아님' }); total++ }
   // 대시보드 모은 돈 → 자금 현황
   await go('overview')
   if (await clickFirst('main button[data-money-detail]')) {

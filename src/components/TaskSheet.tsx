@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { monthOf } from '../lib/months'
+import { monthOf, todayStr } from '../lib/months'
+import { scheduleText } from '../lib/areas'
 import { MONTHS, monthLabel, STATUSES, TASK_CATEGORIES } from '../lib/defaults'
-import { formatKoDate } from '../lib/dates'
 import { checkText } from '../lib/validate'
 import type { PlannerData, Task } from '../lib/types'
 import { DetailList, EntitySheet } from './EntitySheet'
@@ -49,7 +49,7 @@ export function TaskSheet({ task, open, onOpenChange, update, onCreate, onSkip }
         <DetailList rows={[
           ['종류', task.kind ?? '할 일'],
           ...(task.kind === '정할 일' ? [['정한 내용', task.status === '완료' ? (task.decision || '정했어요') : '아직 안 정했어요'] as [string, string]] : []),
-          ['일정', task.due ? formatKoDate(task.due) : monthLabel(task.month)],
+          ['일정', scheduleText(task, todayStr())],
           ['분류', task.category],
           ['우선순위', task.priority],
           ['메모', task.notes],

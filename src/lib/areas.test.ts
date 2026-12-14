@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addAreaMoney, areaCategories, AREAS, areaSummary, areaTasks, homeTopicOfGroup, homeTopicOfItem, homeTopicOfTask, isLate, itemArea, scheduleMonth, sortTasks, taskArea } from './areas'
+import { addAreaMoney, areaCategories, AREAS, areaSummary, areaTasks, homeTopicOfGroup, homeTopicOfItem, homeTopicOfTask, isLate, itemArea, scheduleMonth, scheduleText, sortTasks, taskArea } from './areas'
 import { createDefaults } from './defaults'
 import { moneySummary } from './finance/people'
 import { budget, cat, finance, item, pay } from './finance/testkit'
@@ -148,5 +148,16 @@ describe('신혼집 주제 탭 · 일정 한 목록', () => {
     expect(isLate(task({ month: '2030-03' }), T)).toBe(false)
     expect(isLate(task({ month: '2030-01', status: '완료' }), T)).toBe(false)
     expect(scheduleMonth(task({ month: '2030-03', due: '2030-04-02' }))).toBe('2030-04')
+  })
+})
+
+describe('일정 글씨 (모든 화면 같은 함수)', () => {
+  it('올해면 연도 없이, 다른 해면 연도 붙임', () => {
+    const today = '2026-12-14'
+    expect(scheduleText({ month: '2026-10', due: '' }, today)).toBe('10월')
+    expect(scheduleText({ month: '2026-12', due: '2026-12-20' }, today)).toBe('12월 20일')
+    expect(scheduleText({ month: '2027-02', due: '' }, today)).toBe('2027년 2월')
+    expect(scheduleText({ month: '2027-03', due: '2027-03-05' }, today)).toBe('2027년 3월 5일')
+    expect(scheduleText({ month: '', due: '' }, today)).toBe('')
   })
 })

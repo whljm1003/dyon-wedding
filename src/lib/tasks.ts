@@ -32,6 +32,20 @@ export function moveTasks(tasks: Task[], ids: string[], month: string): Record<s
   return prev
 }
 
+/**
+ * 지난 일정을 이번 달로: 달을 바꾸고, 이미 지난 날짜는 비운다(그 달 안 일정으로).
+ * 되돌리기용으로 원래 달·날짜를 돌려준다.
+ */
+export function moveLateTo(tasks: Task[], ids: string[], month: string, today: string): Record<string, { month: string; due: string }> {
+  const prev: Record<string, { month: string; due: string }> = {}
+  for (const t of tasks) if (ids.includes(t.id)) {
+    prev[t.id] = { month: t.month, due: t.due }
+    t.month = month
+    if (t.due && t.due < today) t.due = ''
+  }
+  return prev
+}
+
 /** 할 일들을 '안 해도 됨'으로. 되돌리기용으로 원래 상태를 돌려준다 */
 export function skipTasks(tasks: Task[], ids: string[]): Record<string, string> {
   const prev: Record<string, string> = {}

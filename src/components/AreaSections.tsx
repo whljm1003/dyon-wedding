@@ -10,12 +10,12 @@ import { DateInput, MoneyInput, SelectBox, TextInput } from './form'
 import { ItemSheetById } from './ItemSheet'
 import { PayerPicker } from './PayerPicker'
 import { TaskSheet } from './TaskSheet'
-import { addAreaMoney, AREA_LABEL, AREA_TASK_CATEGORY, areaCategories, areaItems, areaSummary, areaTasks, HOME_TOPIC_LABEL, isLate, MONEY_TASK_CATEGORY, sortTasks, type Area } from '../lib/areas'
+import { addAreaMoney, AREA_LABEL, AREA_TASK_CATEGORY, areaCategories, areaItems, areaSummary, areaTasks, HOME_TOPIC_LABEL, isLate, MONEY_TASK_CATEGORY, scheduleText as scheduleTextOf, sortTasks, type Area } from '../lib/areas'
 import { formatKoDate } from '../lib/dates'
 import { itemAmounts } from '../lib/finance/budget'
 import { uid } from '../lib/format'
 import { fmtWon, isBlank, won } from '../lib/money'
-import { longMonth, monthOf, monthText, todayStr } from '../lib/months'
+import { monthOf, monthText, todayStr } from '../lib/months'
 import { skipTasks } from '../lib/tasks'
 import { checkText } from '../lib/validate'
 import type { BudgetItem, HomeTopic, Payer, PaymentKind, PlannerData, Task, TaskKind, TripTask, WonOrBlank } from '../lib/types'
@@ -59,10 +59,11 @@ export function AreaSummaryLine({ data, area }: { data: PlannerData; area: Area 
   const a = areaSummary(data, area, todayStr())
   const b = 'num font-semibold text-foreground'
   return (
-    <span className="flex flex-wrap gap-x-1.5">
-      <span className="whitespace-nowrap">할 일 <b className={b}>{a.done}/{a.total}</b></span>·
-      <span className="whitespace-nowrap">비용 <b className={b}>{fmtWon(a.need)}</b></span>·
-      <span className="whitespace-nowrap">낼 돈 <b className={b}>{fmtWon(a.left)}</b></span>
+    // 항목 단위로만 줄바꿈: 각 항목은 nowrap, 구분점은 다음 항목 앞에 붙여 줄 끝에 '·'가 남지 않게
+    <span data-area-summary="" className="flex flex-wrap gap-x-1.5">
+      <span className="whitespace-nowrap">할 일 <b className={b}>{a.done}/{a.total}</b></span>
+      <span className="whitespace-nowrap"><span aria-hidden>· </span>비용 <b className={b}>{fmtWon(a.need)}</b></span>
+      <span className="whitespace-nowrap"><span aria-hidden>· </span>낼 돈 <b className={b}>{fmtWon(a.left)}</b></span>
     </span>
   )
 }
@@ -106,10 +107,14 @@ function TripRow({ t, onCheck, onOpen }: { t: TripTask; onCheck: (v: boolean) =>
   )
 }
 
-/** 일정 글씨: 날짜면 "12월 20일"(올해가 아니면 연도까지), 달만 있으면 "2027년 2월" */
-export function scheduleText(t: Pick<Task, 'due' | 'month'>, today = todayStr()) {
-  if (t.due) return formatKoDate(t.due, { year: t.due.slice(0, 4) !== today.slice(0, 4), weekday: false })
-  return t.month ? longMonth(t.month) : ''
+/** 일정 글씨는 lib의 같은 함수 하나(영역 화면·대시보드·시트) */
+export const scheduleText = (t: Pick<Task, 'due' | 'month'>, today = todayStr()) => scheduleTextOf(t, today)
+
+/** 안 해도 됨 + 되돌리기 토스트 (영역 화면·대시보드 시트 공통) */
+export function skipTask(update: ViewProps['update'], t: Task) {
+  let prev: Record<string, string> = {}
+  update((d) => { prev = skipTasks(d.tasks, [t.id]) })
+  sonner.success(`‘${t.name}’을 ‘안 해도 됨’으로 했어요`, { action: { label: '되돌리기', onClick: () => update((d) => { for (const x of d.tasks) if (prev[x.id] !== undefined) x.status = prev[x.id] }) }, duration: 6000 })
 }
 
 /**
@@ -117,8 +122,10 @@ export function scheduleText(t: Pick<Task, 'due' | 'month'>, today = todayStr())
  * 일정·안 해도 됨은 줄을 눌러 시트에서. 신혼여행은 날짜 없는 '준비할 것'을 같은 목록에 합친다.
  * area가 null이면 자금 할 일. filter로 신혼집 주제만 골라 볼 수 있다(추가할 때 그 주제로).
  */
-export function TaskList({ data, update, toast, area, filter, homeTopic, title = '할 일' }: ViewProps & {
+export function TaskList({ data, update, toast, area, filter, homeTopic, title = '할 일', footer }: ViewProps & {
   area: Area | null; filter?: (t: Task) => boolean; homeTopic?: HomeTopic; title?: string
+  /** 카드 맨 아래 작은 줄(예: 체크리스트 묶음이 없을 때 '+ 체크리스트 묶음 추가') */
+  footer?: React.ReactNode
 }) {
   const today = todayStr()
   const tm = monthOf(today)
@@ -137,11 +144,7 @@ export function TaskList({ data, update, toast, area, filter, homeTopic, title =
     update((d) => { const x = d.tasks.find((k) => k.id === t.id); if (x) x.status = v ? '완료' : '진행 중' })
   }
   const toggleTrip = (id: string, v: boolean) => update((d) => { const x = d.tripTasks.find((k) => k.id === id); if (x) x.done = v })
-  const skip = (t: Task) => {
-    let prev: Record<string, string> = {}
-    update((d) => { prev = skipTasks(d.tasks, [t.id]) })
-    sonner.success(`‘${t.name}’을 ‘안 해도 됨’으로 했어요`, { action: { label: '되돌리기', onClick: () => update((d) => { for (const x of d.tasks) if (prev[x.id] !== undefined) x.status = prev[x.id] }) }, duration: 6000 })
-  }
+  const skip = (t: Task) => skipTask(update, t)
   const row = (t: Task) => (
     <TaskRow key={t.id} task={t} checked={t.status === '완료'} onCheck={(v) => toggle(t, v)} onOpen={() => setOpenTask(t)}
       meta={scheduleText(t, today)} metaTone={isLate(t, today) ? 'warning' : undefined} />
@@ -159,6 +162,7 @@ export function TaskList({ data, update, toast, area, filter, homeTopic, title =
         {trip.filter((t) => t.done).map((t) => <TripRow key={t.id} t={t} onCheck={(v) => toggleTrip(t.id, v)} onOpen={() => setOpenTrip(t)} />)}
         {totalCount === 0 && <li className="py-3 text-[15px] text-muted-foreground">아직 없어요</li>}
       </ul>
+      {footer}
 
       {adding && <AddTaskSheet data={data} update={update} toast={toast} category={area ? AREA_TASK_CATEGORY[area] : MONEY_TASK_CATEGORY} homeTopic={homeTopic} month={tm} onClose={() => setAdding(false)} />}
       {decide && (

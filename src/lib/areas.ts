@@ -82,6 +82,18 @@ export const scheduleKey = (t: Pick<Task, 'due' | 'month'>) => t.due || (t.month
 /** 지난 일정인데 안 끝남 */
 export const isLate = (t: Pick<Task, 'due' | 'month' | 'status'>, today: string) =>
   !isClosedTask(t as Task) && (t.due ? t.due < today : !!t.month && t.month < monthOf(today))
+/** 일정 글씨(모든 화면 공통): 올해면 연도 없이 "10월"·"12월 20일", 다른 해면 "2027년 2월"·"2027년 3월 5일" */
+export function scheduleText(t: Pick<Task, 'due' | 'month'>, today: string): string {
+  const y = today.slice(0, 4)
+  if (t.due) {
+    const [yy, mm, dd] = t.due.split('-')
+    return `${yy !== y ? `${yy}년 ` : ''}${Number(mm)}월 ${Number(dd)}일`
+  }
+  if (!t.month) return ''
+  const [yy, mm] = t.month.split('-')
+  return `${yy !== y ? `${yy}년 ` : ''}${Number(mm)}월`
+}
+
 /** 한 목록: 안 끝난 것 일정순 → 끝난 것(맨 아래). 안 해도 됨은 뺀다 */
 export function sortTasks(tasks: Task[]): Task[] {
   const live = tasks.filter((t) => t.status !== '해당 없음')
