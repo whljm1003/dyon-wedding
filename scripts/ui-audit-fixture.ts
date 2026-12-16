@@ -45,7 +45,7 @@ if (cmd === 'save') {
   d.budget.items.push({ ...structuredClone(it), id: 'i-audit-long', name: long(40), contract: BIG, notes: long(200), payments: [{ id: 'pay-audit', kind: '잔금', amount: BIG, dueDate: '2027-09-03', paidDate: '', paid: false, method: '카드', plan: '할부', months: 36, firstMonth: '2027-09', notes: long(200) }] })
   d.tasks.push({ id: 't-audit-long', month: '2027-09', category: '웨딩', name: long(80), priority: '최우선', status: '진행 중', due: '2027-09-03', notes: long(200) })
   d.vendors.push({ id: 'd-audit-long', category: '기타', name: long(40), contact: 'https://example.com/' + 'a'.repeat(150), quote: BIG, deposit: BIG, balance: BIG, due: '2027-09-03', status: '가계약/계약 확인', notes: long(200) })
-  d.tripTasks.push({ id: 'trip-audit-long', name: long(80), notes: long(200), done: false })
+  d.tasks.push({ id: 'trip-audit-long', category: '신혼여행', name: long(80), notes: long(200), month: '', due: '', priority: '보통', status: '미확인' })
   d.trip.candidates.push({ id: 'tc-audit-long', name: long(40), notes: long(200), cost: BIG, pros: long(80) })
   d.trip.chosenId = 'tc-audit-long'
   d.finance.startCash = BIG

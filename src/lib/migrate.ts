@@ -1,5 +1,5 @@
 import { buildBudget, normalizeBudget, normalizeFinance, normalizeHomeFund, normalizeTrip } from './budgetMigrate'
-import { createDefaults, DEFAULTS } from './defaults'
+import { asTripTask, BASE_TASKS, createDefaults, DEFAULTS, TRIP_TASKS } from './defaults'
 import { homeItem, syncHomeItem } from './home'
 import { defaultVenueGuests, syncGuestItem } from './guests'
 import type { PlannerData } from './types'
@@ -17,7 +17,7 @@ export function migrate(raw: Partial<PlannerData> | undefined | null): PlannerDa
   // null 방어: 목록 필드가 배열이 아니면(null 등) 앱이 열리도록 비운다. 정상 문서에는 영향 없음
   //   사용자 목록은 빈 목록으로, 고정 점검표(safety·checks)는 기본 문구로. 목록 안의 null 칸도 뺀다.
   const list = <T,>(v: unknown): T[] => (Array.isArray(v) ? v.filter((x) => x != null) : [])
-  data.tasks = list(data.tasks)
+  data.tasks = list(src.tasks)
   data.wedding = list(data.wedding)
   data.venue = list(data.venue)
   data.home = list(data.home)
@@ -25,11 +25,24 @@ export function migrate(raw: Partial<PlannerData> | undefined | null): PlannerDa
   if (!Array.isArray(data.safety)) data.safety = structuredClone(DEFAULTS.safety)
   if (!Array.isArray(data.checks)) data.checks = structuredClone(DEFAULTS.checks)
 
-  // 기본 할 일 중 빠진 항목 추가 (이름 기준) — 기존 동작 유지
+  // 기본 할 일 중 빠진 항목 추가 (이름을 수정한 항목은 ID로 확인)
+  const ids = new Set(data.tasks.map((t) => t.id))
   const names = new Set(data.tasks.map((t) => t.name))
-  for (const t of DEFAULTS.tasks) if (!names.has(t.name)) data.tasks.push(structuredClone(t))
+  for (const t of BASE_TASKS) if (!names.has(t.name) && !ids.has(t.id)) {
+    data.tasks.push(structuredClone(t))
+    ids.add(t.id)
+  }
 
-  if (!Array.isArray(data.tripTasks) || data.tripTasks.length === 0) data.tripTasks = structuredClone(DEFAULTS.tripTasks)
+  // 예전 준비 목록은 한 번만 옮긴다. 빈 배열은 모두 지웠거나 이미 옮긴 문서다.
+  const legacy = Array.isArray(src.tripTasks) ? src.tripTasks : TRIP_TASKS
+  for (const item of legacy) {
+    if (!item) continue
+    const task = asTripTask(item)
+    while (ids.has(task.id)) task.id = 'trip-' + task.id
+    ids.add(task.id)
+    data.tasks.push(task)
+  }
+  data.tripTasks = []
   if (!Array.isArray(data.safeDone)) data.safeDone = []
   if (!Array.isArray(data.checkDone)) data.checkDone = []
 

@@ -1,3 +1,4 @@
+import { HomeBadge, HomeTopicSelect } from './HomeTopics'
 import { CheckSquare, ChevronDown, ChevronRight, ListChecks, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { toast as sonner } from 'sonner'
@@ -7,23 +8,25 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import { EntitySheet } from './EntitySheet'
-import { DateInput, MoneyInput, SelectBox, TextInput } from './form'
-import { ItemSheetById } from './ItemSheet'
-import { PayerPicker } from './PayerPicker'
+import { DateInput, SelectBox, TextInput } from './form'
+import { ItemSheetById, PaymentFields } from './ItemSheet'
+import { blankPayment } from '../lib/budgetMigrate'
+import { paymentRows, type PaymentRow } from '../lib/paymentList'
+import { PaymentEditor, PaymentLine, PaymentList } from './PaymentList'
 import { TaskSheet } from './TaskSheet'
 import { TaskBadges } from './TaskBadges'
 import { CheckGroupSheet, GroupNameSheet, GroupRow } from './CheckGroups'
 import { TaskToolbar } from './TaskRangeFilter'
 export { PriorityBadge, ScheduleBadge, TaskBadges } from './TaskBadges'
-import { addAreaMoney, AREA_LABEL, AREA_TASK_CATEGORY, areaCategories, areaItems, areaSummary, areaTasks, HOME_TOPIC_LABEL, groupDone, inTaskRange, isLate, MONEY_TASK_CATEGORY, scheduleKey, scheduleText as scheduleTextOf, sortEntries, sortTasks, type Area, type CheckGroupRow, type TaskRange, type TaskSort } from '../lib/areas'
+import { addAreaMoney, AREA_LABEL, AREA_TASK_CATEGORY, areaCategories, areaItems, areaSummary, areaTasks, homePaymentItems, homeTopicOfItem, homeTopicOfTask, itemArea, taskArea, HOME_TOPICS, HOME_TOPIC_LABEL, groupDone, inTaskRange, isLate, MONEY_TASK_CATEGORY, scheduleKey, scheduleText as scheduleTextOf, sortEntries, sortTasks, type Area, type CheckGroupRow, type TaskRange, type TaskSort } from '../lib/areas'
 import { formatKoDate } from '../lib/dates'
 import { itemAmounts } from '../lib/finance/budget'
 import { uid } from '../lib/format'
 import { fmtWon, isBlank, won } from '../lib/money'
-import { monthOf, monthText, todayStr } from '../lib/months'
+import { monthOf, todayStr } from '../lib/months'
 import { skipTasks } from '../lib/tasks'
-import { checkText } from '../lib/validate'
-import type { BudgetItem, HomeTopic, Payer, PaymentKind, PlannerData, Task, TaskKind, TripTask, WonOrBlank } from '../lib/types'
+import { checkText, paymentIssues } from '../lib/validate'
+import type { BudgetItem, HomeTopic, Payer, Payment, PlannerData, Task, TaskKind } from '../lib/types'
 import type { ViewProps } from '../views/types'
 
 const PAYER: Record<Payer, string> = { groom: '신랑', bride: '신부', both: '같이' }
@@ -72,7 +75,7 @@ export function AreaSummaryLine({ data, area }: { data: PlannerData; area: Area 
     <span data-area-summary="" className="mt-1 flex flex-wrap gap-x-6 gap-y-2">
       {stat('완료한 일', `${a.done}/${a.total}`, 'done')}
       {stat('예상 비용', fmtWon(a.need), 'need')}
-      {stat('남은 결제', fmtWon(a.left), 'left')}
+      {stat('앞으로 나갈 돈', fmtWon(a.left), 'left')}
     </span>
   )
 }
@@ -92,21 +95,11 @@ export function TaskRow({ task: t, checked, onCheck, onOpen, schedule, late }: {
       </label>
       <button type="button" onClick={onOpen} className="group/t flex min-h-11 min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1 py-1.5 text-left">
         <span className={cn('min-w-0 grow text-[15px] font-medium group-hover/t:text-primary', done && 'text-muted-foreground line-through')}>
+          {taskArea(t) === 'home' && <HomeBadge topic={homeTopicOfTask(t)} />}
           {t.kind === '정할 일' && <span className="mr-1 text-sm font-semibold text-muted-foreground">정할 일 ·</span>}{t.name}{t.kind === '정할 일' && done && t.decision && <span className="ml-1 text-sm font-normal text-muted-foreground">· {t.decision}</span>}
         </span>
         <TaskBadges task={t} schedule={schedule} late={late} />
       </button>
-    </li>
-  )
-}
-/** 신혼여행 준비할 것 한 줄(날짜 없는 할 일): 체크 · 제목 — 누르면 이름·메모 시트 */
-function TripRow({ t, onCheck, onOpen }: { t: TripTask; onCheck: (v: boolean) => void; onOpen: () => void }) {
-  return (
-    <li className="flex min-h-12 items-center gap-1">
-      <label className="-ml-2 grid size-11 shrink-0 cursor-pointer place-items-center">
-        <Checkbox className="size-6" checked={t.done} onCheckedChange={(c) => onCheck(!!c)} aria-label={`${t.name} 완료`} />
-      </label>
-      <button type="button" onClick={onOpen} className={cn('min-h-11 min-w-0 flex-1 py-1 text-left text-[15px] font-medium hover:text-primary', t.done && 'text-muted-foreground line-through')}>{t.name}</button>
     </li>
   )
 }
@@ -125,7 +118,7 @@ export function skipTask(update: ViewProps['update'], t: Task) {
  * 할 일 한 목록(오너 결정 2026-12-14): 안 끝난 것 일정순 → 끝난 것 맨 아래(취소선). 줄 오른쪽에 뱃지(우선순위·일정), 지난 일정인데 안 끝났으면 주황.
  * 체크리스트 묶음도 같은 목록의 한 줄(하위 체크가 있는 할 일): 날짜가 있으면 그 날짜 자리, 모르면 끝. 다 체크하면 끝난 쪽으로.
  * 머리 아래 도구 줄 [기간 ▾] [이번 달] [정렬 ▾](할 일이 3개 이하면 숨김). 고른 값은 이 카드 안 상태(탭을 바꾸면 처음으로).
- * 신혼여행은 날짜 없는 '준비할 것'을 같은 목록에 합친다. area가 null이면 자금 할 일. filter로 신혼집 주제만 골라 볼 수 있다(추가할 때 그 주제로).
+ * area가 null이면 자금 할 일. filter로 신혼집 주제만 골라 볼 수 있다(추가할 때 그 주제로).
  */
 export function TaskList({ data, update, toast, area, filter, homeTopic, groups = [], title = '할 일' }: ViewProps & {
   area: Area | null; filter?: (t: Task) => boolean; homeTopic?: HomeTopic; title?: string
@@ -137,29 +130,30 @@ export function TaskList({ data, update, toast, area, filter, homeTopic, groups 
   const [openTaskId, setOpenTaskId] = useState<string | null>(null)
   const [openGroup, setOpenGroup] = useState<string | null>(null)
   const [decide, setDecide] = useState<Task | null>(null)
-  const [openTrip, setOpenTrip] = useState<TripTask | null>(null)
   const [adding, setAdding] = useState(false)
   const [addingGroup, setAddingGroup] = useState(false)
   const [range, setRange] = useState<TaskRange>({ kind: 'all' })
   const [sort, setSort] = useState<TaskSort>('date')
   const list = sortTasks(areaTasks(data.tasks, area).filter((t) => !filter || filter(t)))
-  const trip = area === 'trip' ? data.tripTasks : []
-  const doneCount = list.filter((t) => t.status === '완료').length + trip.filter((t) => t.done).length + groups.filter(groupDone).length
-  const totalCount = list.length + trip.length + groups.length
-  const showFilter = totalCount > 3
+  const [payment, setPayment] = useState<PaymentRow | null>(null)
+  const payments = area ? paymentRows(areaItems(data, area).filter(i => !homeTopic || homeTopicOfItem(i) === homeTopic), today) : []
+  const doneCount = payments.filter(r => r.payment.paid).length + list.filter((t) => t.status === '완료').length + groups.filter(groupDone).length
+  const totalCount = payments.length + list.length + groups.length
+  const showFilter = area === 'home' || totalCount > 3
   const r: TaskRange = showFilter ? range : { kind: 'all' }
-  // 한 목록: 할 일·묶음·준비할 것을 일정 열쇠로 섞는다(날짜 없음 = 끝). 묶음·준비할 것은 우선순위 '보통'으로 정렬
+  // 한 목록: 할 일·묶음을 일정 열쇠로 섞는다(날짜 없음 = 끝). 묶음은 우선순위 '보통'으로 정렬
   type Entry = { key: string; priority?: string; done: boolean; node: React.ReactNode }
   const entries: Entry[] = [
+    ...payments.filter(x => inTaskRange({ due: x.date, status: x.payment.paid ? '완료' : '미확인' }, r, today)).map(row => ({
+      key: row.date || '9999', done: row.payment.paid,
+      node: <PaymentLine compact key={row.key} row={row} update={update} onOpen={() => setPayment(row)} />,
+    })),
     ...list.filter((t) => inTaskRange(t, r, today)).map((t) => ({ key: scheduleKey(t), priority: t.priority, done: t.status === '완료', node: (
       <TaskRow key={t.id} task={t} checked={t.status === '완료'} onCheck={(v) => toggle(t, v)} onOpen={() => setOpenTaskId(t.id)}
         schedule={scheduleText(t, today)} late={isLate(t, today)} />
     ) })),
     ...(groups.filter((g) => inTaskRange({ due: g.date }, r, today)).map((g) => ({ key: g.date || '9999', done: groupDone(g), node: (
       <GroupRow key={`g-${g.id}`} g={g} schedule={g.date ? scheduleText({ due: g.date, month: '' }, today) : ''} onOpen={() => setOpenGroup(g.id)} />
-    ) }))),
-    ...(trip.filter(() => inTaskRange({}, r, today)).map((t) => ({ key: '9999', done: t.done, node: (
-      <TripRow key={t.id} t={t} onCheck={(v) => toggleTrip(t.id, v)} onOpen={() => setOpenTrip(t)} />
     ) }))),
   ]
   const sorted = showFilter ? sort : 'date'
@@ -171,9 +165,8 @@ export function TaskList({ data, update, toast, area, filter, homeTopic, groups 
     if (t.kind === '정할 일' && v) { setDecide(t); return }
     update((d) => { const x = d.tasks.find((k) => k.id === t.id); if (x) x.status = v ? '완료' : '진행 중' })
   }
-  function toggleTrip(id: string, v: boolean) { update((d) => { const x = d.tripTasks.find((k) => k.id === id); if (x) x.done = v }) }
   const skip = (t: Task) => skipTask(update, t)
-  const canAddGroup = area === 'home' && !!homeTopic
+  const canAddGroup = area === 'home'
 
   return (
     <Card className="gap-0 p-4 sm:px-5">
@@ -204,29 +197,21 @@ export function TaskList({ data, update, toast, area, filter, homeTopic, groups 
           edit={(d, set) => <TextInput label="정한 내용 (한 줄)" max={100} placeholder="예: A 스튜디오로" value={d.decision} onChange={(v) => set(() => ({ decision: v }))} />}
           onSave={(d) => { update((x) => { const t = x.tasks.find((k) => k.id === decide.id); if (t) { t.status = '완료'; t.decision = d.decision.trim() } }); toast(`‘${decide.name}’ 정했어요`) }} />
       )}
+      {payment && <PaymentEditor data={data} update={update} toast={toast} row={payment} onClose={() => setPayment(null)} />}
       {openTask && <TaskSheet task={openTask} open onOpenChange={(o) => !o && setOpenTaskId(null)} update={update} onSkip={() => skip(openTask)} />}
-      {openTrip && (
-        <EntitySheet<TripTask> asDialog open onOpenChange={(o) => !o && setOpenTrip(null)} value={openTrip} startInEdit view={null} title="준비할 것"
-          validate={(d) => [checkText(d.name, { required: true, max: 80, label: '항목' }).error].filter((e): e is string => !!e)}
-          edit={(d, set) => <>
-            <TextInput label="항목" required max={80} value={d.name} onChange={(v) => set((x) => ({ ...x, name: v }))} />
-            <TextInput label="메모" max={200} value={d.notes} onChange={(v) => set((x) => ({ ...x, notes: v }))} />
-          </>}
-          onSave={(r) => update((d) => { const x = d.tripTasks.find((k) => k.id === r.id); if (x) { x.name = checkText(r.name, { max: 80 }).value; x.notes = r.notes } })}
-          onDelete={() => update((d) => { d.tripTasks = d.tripTasks.filter((k) => k.id !== openTrip.id) })} deleteConfirm={`‘${openTrip.name}’ 항목을 삭제해요.`} />
-      )}
     </Card>
   )
 }
 
-interface TaskDraft { name: string; due: string; kind: TaskKind; priority: string; notes: string }
+interface TaskDraft { topic?: HomeTopic; name: string; due: string; kind: TaskKind; priority: string; notes: string }
 /** 할 일 추가: 제목 + 일정 두 칸. 분류(영역)·신혼집 주제는 자동, 종류·우선순위·메모는 아래 작게 */
 function AddTaskSheet({ update, toast, category, homeTopic, month, onClose }: ViewProps & { category: string; homeTopic?: HomeTopic; month: string; onClose: () => void }) {
   return (
-    <EntitySheet<TaskDraft> asDialog open onOpenChange={(o) => !o && onClose()} value={{ name: '', due: '', kind: '할 일', priority: '보통', notes: '' }} startInEdit view={null} title="할 일 추가"
+    <EntitySheet<TaskDraft> asDialog open onOpenChange={(o) => !o && onClose()} value={{ topic: category === AREA_TASK_CATEGORY.home ? homeTopic ?? 'contract' : undefined, name: '', due: '', kind: '할 일', priority: '보통', notes: '' }} startInEdit view={null} title="할 일 추가"
       validate={(d) => [checkText(d.name, { required: true, max: 80, label: '할 일' }).error].filter((e): e is string => !!e)}
       edit={(d, set) => <>
-        <TextInput label="할 일" required max={80} placeholder="예: 청첩장 문구 정리" value={d.name} onChange={(v) => set((x) => ({ ...x, name: v }))} />
+        {d.topic && <HomeTopicSelect value={d.topic} onChange={topic => set(x => ({ ...x, topic }))} />}
+        <TextInput label="할 일" required max={80} placeholder={d.topic ? '예: 입주 청소 예약' : '예: 청첩장 문구 정리'} value={d.name} onChange={(v) => set((x) => ({ ...x, name: v }))} />
         <DateInput label="일정" placeholder="비우면 이번 달" value={d.due} onChange={(v) => set((x) => ({ ...x, due: v }))} />
         <div className="grid gap-3 border-t pt-3 sm:grid-cols-2">
           <SelectBox label="종류" value={d.kind} onChange={(v) => set((x) => ({ ...x, kind: v as TaskKind }))} options={['할 일', '정할 일']} />
@@ -236,7 +221,7 @@ function AddTaskSheet({ update, toast, category, homeTopic, month, onClose }: Vi
       </>}
       onSave={(d) => {
         const name = checkText(d.name, { max: 80 }).value
-        update((x) => { x.tasks.push({ id: uid('t'), month: d.due ? monthOf(d.due) : month, category, name, priority: d.priority, status: '미확인', due: d.due, notes: d.notes.trim(), kind: d.kind, ...(homeTopic ? { homeTopic } : {}) }) })
+        update((x) => { x.tasks.push({ id: uid('t'), month: d.due ? monthOf(d.due) : month, category, name, priority: d.priority, status: '미확인', due: d.due, notes: d.notes.trim(), kind: d.kind, ...(d.topic ? { homeTopic: d.topic } : {}) }) })
         toast(`‘${name}’을 추가했어요`)
       }} />
   )
@@ -267,7 +252,7 @@ export function CostRow({ item: i, onOpen }: { item: BudgetItem; onOpen: () => v
       <button type="button" onClick={onOpen} className={cn('group/m flex min-h-12 w-full items-center gap-3 py-2 text-left', a.excluded && 'opacity-60')}>
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2 text-[15px] font-medium group-hover/m:text-primary">
-            <span className="min-w-0">{i.name}</span>
+            <span className="min-w-0">{itemArea(i) === 'home' && <HomeBadge topic={homeTopicOfItem(i)} />}{i.name}</span>
             {needsCheck(i) && <CheckBadge>확인 필요</CheckBadge>}
           </span>
           {sub && <span className={cn('block text-[13px]', late ? 'font-semibold text-warning' : 'text-muted-foreground')}>{sub}</span>}
@@ -297,7 +282,7 @@ export function AreaCost({ data, update, toast, area, items, homeTopic, onOpenIt
 }) {
   const [openItem, setOpenItem] = useState<string | null>(null)
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
-  const [adding, setAdding] = useState<{ categoryId?: string } | null>(null)
+  const [adding, setAdding] = useState<{ categoryId?: string; topic?: HomeTopic } | null>(null)
   const all = areaItems(data, area).sort((a, b) => a.order - b.order)
   const cats = [...data.budget.categories].sort((a, b) => a.order - b.order)
   const groups = cats.map((c) => ({ c, list: all.filter((i) => i.categoryId === c.id) })).filter((x) => x.list.length > 0)
@@ -311,9 +296,20 @@ export function AreaCost({ data, update, toast, area, items, homeTopic, onOpenIt
 
   return (
     <Card className="gap-0 p-4 sm:px-5">
-      <SectionHead title={<>{title} <span className="num text-sm font-normal text-muted-foreground">{fmtWon(sum(direct ?? all))}</span></>}>
-        <Button variant="outline" size="sm" onClick={() => setAdding({ categoryId: addCategory })}><Plus className="size-4" />추가</Button>
+      <SectionHead title="결제 내역">
+        {area === 'home' && !homeTopic ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild><Button variant="outline" size="sm"><Plus className="size-4" />추가</Button></DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {HOME_TOPICS.map(topic => <DropdownMenuItem key={topic} onSelect={() => setAdding({ topic, categoryId: topic === 'furniture' ? 'c-furnish' : 'c-move' })}>
+                {HOME_TOPIC_LABEL[topic]} 비용 추가
+              </DropdownMenuItem>)}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : <Button variant="outline" size="sm" onClick={() => setAdding({ categoryId: addCategory })}><Plus className="size-4" />추가</Button>}
       </SectionHead>
+      <PaymentList data={data} update={update} toast={toast} items={direct ?? all} />
+      <h3 className="mt-4 border-t pt-4 text-[17px] font-bold">{title} 항목</h3>
       {direct ? (
         <ul className="divide-y">
           {direct.map((i) => <CostRow key={i.id} item={i} onOpen={() => open(i)} />)}
@@ -355,28 +351,30 @@ export function AreaCost({ data, update, toast, area, items, homeTopic, onOpenIt
         </div>
       )}
 
-      {adding && <AddMoneySheet data={data} update={update} toast={toast} area={area} homeTopic={homeTopic} initialCategory={adding.categoryId} onClose={() => setAdding(null)} />}
+      {adding && <AddMoneySheet data={data} update={update} toast={toast} area={area} homeTopic={adding.topic ?? homeTopic} initialCategory={adding.categoryId} onClose={() => setAdding(null)} />}
       {openItem && <ItemSheetById data={data} update={update} toast={toast} id={openItem} onClose={() => setOpenItem(null)} extra={itemExtra?.(openItem, () => setOpenItem(null))} />}
     </Card>
   )
 }
 
 const NEW_ITEM = '__new__'
-interface MoneyDraft { categoryId: string; itemId: string; name: string; amount: WonOrBlank; payKind: PaymentKind; date: string; payer: Payer; paid: boolean }
+interface MoneyDraft { categoryId: string; itemId: string; name: string; payment: Payment }
 
-/** 비용 + 추가: 대분류(그 영역) · 항목(기존/새) · 금액 · 결제일(선택) · 낸 사람 · 이미 냈어요 */
 export function AddMoneySheet({ data, update, toast, area, onClose, initialCategory, homeTopic }: ViewProps & { area: Area; onClose: () => void; initialCategory?: string; homeTopic?: HomeTopic }) {
   const today = todayStr()
   const cats = areaCategories(data, area)
-  const itemsOf = (cid: string) => data.budget.items.filter((i) => i.categoryId === cid && !i.linked)
-  const start: MoneyDraft = { categoryId: initialCategory ?? cats[0]?.id ?? '', itemId: NEW_ITEM, name: '', amount: '', payKind: '계약금', date: '', payer: 'both', paid: false }
+  const choices = homeTopic ? homePaymentItems(data, homeTopic) : []
+  const itemsOf = (cid: string) => homeTopic ? choices : areaItems(data, area).filter(i => i.categoryId === cid && !i.linked && !i.coveredByVenue)
+  const preferred = choices.find(i => i.id === 'i-furnish' || i.id === 'i-reserve-loan')
+  const start: MoneyDraft = { categoryId: initialCategory ?? cats[0]?.id ?? '', itemId: preferred?.id ?? NEW_ITEM, name: '', payment: blankPayment({ id: 'draft', paidBy: 'both' }) }
   return (
     <EntitySheet<MoneyDraft> asDialog open onOpenChange={(o) => !o && onClose()} value={start} startInEdit view={null}
       title={`${homeTopic ? HOME_TOPIC_LABEL[homeTopic] : AREA_LABEL[area]} 비용 추가`}
       validate={(d) => [
         d.itemId === NEW_ITEM ? checkText(d.name, { required: true, max: 60, label: '이름' }).error : undefined,
         // 음수 등은 금액 칸이 직접 알려 준다(메시지 한 번만): 여기서는 비었거나 0원일 때만
-        isBlank(d.amount) || won(d.amount) === 0 ? '금액을 넣어 주세요' : undefined,
+        isBlank(d.payment.amount) || won(d.payment.amount) === 0 ? '금액을 넣어 주세요' : undefined,
+        ...Object.values(paymentIssues(d.payment, today)).map(i => i.error),
       ].filter((x): x is string => !!x)}
       edit={(d, set, valid) => <>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -385,25 +383,23 @@ export function AddMoneySheet({ data, update, toast, area, onClose, initialCateg
             options={[{ value: NEW_ITEM, label: '+ 새 항목' }, ...itemsOf(d.categoryId).map((i) => ({ value: i.id, label: i.name }))]} />
         </div>
         {d.itemId === NEW_ITEM && <TextInput label="이름" required max={60} placeholder={homeTopic === 'furniture' ? '항목 이름' : area === 'home' ? '예: 입주 청소' : area === 'trip' ? '예: 항공권' : '예: 스드메 계약금'} value={d.name} onChange={(v) => set((x) => ({ ...x, name: v }))} />}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <MoneyInput label="금액" value={d.amount} onChange={(v) => set((x) => ({ ...x, amount: v }))} onValidity={valid('a')} />
-          <SelectBox label="결제 구분" value={d.payKind} onChange={(v) => set((x) => ({ ...x, payKind: v as PaymentKind }))} options={['계약금', '중도금', '잔금', '기타']} />
-          <DateInput label="결제일" placeholder="비우면 날짜 미정" value={d.date} onChange={(v) => set((x) => ({ ...x, date: v }))} />
-        </div>
-        <PayerPicker label="낸 사람" value={d.payer} onChange={(v) => set((x) => ({ ...x, payer: v }))} />
-        <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-md border px-3">
-          <Checkbox className="size-6" checked={d.paid} onCheckedChange={(c) => set((x) => ({ ...x, paid: !!c }))} />
-          <span><span className="block font-semibold">이미 냈어요</span></span>
-        </label>
+        {homeTopic === 'contract' && <p className="text-sm text-muted-foreground">전세 계약금과 잔금은 전세 정보에서 설정해 주세요. 여기에는 중개수수료 등 별도 비용을 적어요.</p>}
+        {homeTopic && <p className="text-sm text-muted-foreground">{d.itemId === NEW_ITEM
+          ? '새 항목의 금액은 신혼집 예상 비용에 더해져요.'
+          : '이 항목의 예산 안에서 결제를 기록해요. 예산을 넘긴 금액만 예상 비용에 더해져요.'}</p>}
+        <PaymentFields p={d.payment} setPay={patch => set(x => ({ ...x, payment: { ...x.payment, ...patch } }))}
+          iss={paymentIssues(d.payment, today)} valid={valid} showKind
+          labelPlaceholder={homeTopic ? { contract: '예: 중개수수료', loan: '예: 보증보험료', furniture: '예: 냉장고', move: '예: 입주 청소' }[homeTopic] : undefined} />
       </>}
       onSave={(d) => {
         const name = checkText(d.name, { max: 60 }).value
+        const p = d.payment
         let label = name
         update((x) => {
-          const it = addAreaMoney(x, { area, categoryId: d.categoryId, itemId: d.itemId === NEW_ITEM ? undefined : d.itemId, name, amount: won(d.amount), payKind: d.payKind, date: d.date, payer: d.payer, paid: d.paid, homeTopic }, { item: uid('i'), payment: uid('pay') }, today)
-          label = it.name
+          const it = addAreaMoney(x, { area, categoryId: d.categoryId, itemId: d.itemId === NEW_ITEM ? undefined : d.itemId, name, amount: won(p.amount), details: p, payKind: p.kind, date: p.dueDate, payer: p.paidBy ?? 'both', paid: p.paid, homeTopic }, { item: uid('i'), payment: uid('pay') }, today)
+          label = p.label || it.name
         })
-        toast(`‘${label}’ ${fmtWon(d.amount)}을 ${AREA_LABEL[area]} 예상 비용에 넣었어요${d.paid ? ' · 냈어요' : d.date ? ` · ${monthText(monthOf(d.date))} 쓸 돈` : ''}`)
+        toast(`‘${label}’ ${fmtWon(p.amount)} · ${p.paid ? '결제 완료' : '할 일에 추가했어요'}`)
       }} />
   )
 }

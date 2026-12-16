@@ -56,21 +56,21 @@ describe('영역 세 개: 결혼식 · 신혼여행 · 신혼집', () => {
     expect(a[2]).toMatchObject({ need: 24_100_000, paid: 700_000 })
   })
 
-  it('완료한 일: 할 일(안 해도 됨 제외) + 신혼집 체크리스트 묶음(하위 다 체크 = 1개 완료). 신혼여행 준비할 것은 할 일 목록이라 셈', () => {
+  it('완료한 일에 결제를 한 건씩 포함하고 하위 체크는 묶음으로 센다', () => {
     const d = doc()
     const t = (p: Partial<Task>): Task => ({ id: Math.random().toString(36), month: '2030-03', category: '웨딩', name: 'x', priority: '보통', status: '미확인', due: '', notes: '', ...p })
     d.tasks = [t({ status: '완료' }), t({ month: '2030-01' }), t({ status: '해당 없음' }), t({ category: '신혼여행' }), t({ category: '자금' })]
-    d.tripTasks = [{ id: 'a', name: 'a', notes: '', done: true }]
+    d.tasks.push(t({ category: '신혼여행', status: '완료' }))
     d.homeChecks = [{ id: 'h', stage: 'contract', name: 'h', done: false }]
     d.checks = ['a', 'b']; d.checkDone = [true]
-    // 결혼식: 할 일 2(완료 1). 예전 '업체 계약 전 확인' 묶음은 업체마다의 체크리스트로 바뀌어 세지 않음
-    expect(areaSummary(d, 'wedding', T)).toMatchObject({ done: 1, total: 2, overdue: 1 })
-    expect(areaSummary(d, 'trip', T)).toMatchObject({ done: 1, total: 2, overdue: 0 })
+    // 결혼식: 할 일 2(완료 1), 결제 완료 1. 예전 '업체 계약 전 확인' 묶음은 업체마다의 체크리스트로 바뀌어 세지 않음
+    expect(areaSummary(d, 'wedding', T)).toMatchObject({ done: 2, total: 3, overdue: 1 })
+    expect(areaSummary(d, 'trip', T)).toMatchObject({ done: 1, total: 3, overdue: 0 })
     // 신혼집: 기본 묶음 3개(계약서 쓸 때 0/1, 잔금·대출 0/0)
-    expect(areaSummary(d, 'home', T)).toMatchObject({ done: 0, total: 3 })
+    expect(areaSummary(d, 'home', T)).toMatchObject({ done: 1, total: 6 })
     d.checkDone = [true, true]; d.homeChecks[0].done = true
-    expect(areaSummary(d, 'wedding', T)).toMatchObject({ done: 1, total: 2 })
-    expect(areaSummary(d, 'home', T)).toMatchObject({ done: 1, total: 3 })
+    expect(areaSummary(d, 'wedding', T)).toMatchObject({ done: 2, total: 3 })
+    expect(areaSummary(d, 'home', T)).toMatchObject({ done: 2, total: 6 })
   })
 
   it('+ 추가: 새 항목(결제일·낸 사람·이미 냄) → 영역 드는 돈·낸 돈과 총 필요한 돈이 같이 늘어난다', () => {

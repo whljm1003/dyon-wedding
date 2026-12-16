@@ -10,7 +10,7 @@ export const TASK_CATEGORIES = ["웨딩","이사","자금","신혼여행"]
 export const VENDOR_CATEGORIES = ["예식장","스드메","본식 스냅·영상","웨딩링","플라워","식사·케이터링","음향·렌탈","기타"]
 export const VENDOR_STATUSES = ["미문의","문의 중","견적 수령","계약 완료","가계약/계약 확인","보류"]
 
-const TRIP_TASKS: TripTask[] = [
+export const TRIP_TASKS: TripTask[] = [
   ["여권 유효기간 확인", "출국일 기준 남은 기간 확인 · 필요 시 재발급"],
   ["입국 요건(비자 등) 확인", "여행지가 정해지면 그 나라 공식 안내 기준으로 개인별 확인"],
   ["항공권", "출발일 기준 가격 비교"],
@@ -70,13 +70,19 @@ const BASE: LegacyData = {
  ],
  safety:["등기부등본과 소유자 정보 확인","선순위 권리·보증금 반환 위험 확인","전세대출 가능액과 실행 조건 확인","보증금 반환보증 가입 가능 여부 확인","계약서 특약과 잔금 지급일 검토"],
  checks:["우천 시 대체 공간·전환 기준을 서면으로 확인","취소·날짜 변경·환불 규정 확인","계약금·잔금 지급일 및 추가 비용 기록","업체 도착·설치·철거 시간 확인"],
- tripTasks: TRIP_TASKS,
+ tripTasks: [],
  safeDone: [],
  checkDone: []
 };
 
 // 새 필드: 구조만 있고 금액은 비어 있음(초기값 JSON으로 채움). 기본 예산표의 견적·계약금·잔금은 새 구조로 복사
-const D: PlannerData = { ...BASE, budget: { ...buildBudget(BASE.wedding, BASE.home), venueGuests: defaultVenueGuests(BASE) }, finance: defaultFinance(), homeFund: defaultHomeFund(BASE.home), trip: defaultTrip(), homeChecks: structuredClone(HOME_CHECKS) }
+export const BASE_TASKS = BASE.tasks
+
+export function asTripTask({ id, name, notes, done }: TripTask): Task {
+  return { id, name, notes, category: '신혼여행', month: '', due: '', priority: '보통', status: done ? '완료' : '미확인' }
+}
+
+const D: PlannerData = { ...BASE, tasks: [...BASE_TASKS, ...TRIP_TASKS.map(asTripTask)], budget: { ...buildBudget(BASE.wedding, BASE.home), venueGuests: defaultVenueGuests(BASE) }, finance: defaultFinance(), homeFund: defaultHomeFund(BASE.home), trip: defaultTrip(), homeChecks: structuredClone(HOME_CHECKS) }
 
 export const createDefaults = (): PlannerData => structuredClone(D)
 export const DEFAULTS = D

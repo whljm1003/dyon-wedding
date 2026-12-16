@@ -45,8 +45,8 @@ const TITLES = VIEW_TITLES
 /** 화면별 탭(첫 탭은 주소에 안 붙음): #wedding/cost 처럼 남겨 새로 고침·뒤로 가기에도 그 탭 */
 export const VIEW_TABS: Partial<Record<ViewKey, string[]>> = {
   wedding: ['todo', 'cost', 'vendors'],
-  honeymoon: ['plan', 'todo', 'cost'],
-  home: ['contract', 'loan', 'furniture', 'move'],
+  honeymoon: ['todo', 'cost', 'plan'],
+  home: ['todo', 'cost', 'info'],
   money: ['saving', 'spent', 'todo'],
 }
 const firstTab = (v: ViewKey) => VIEW_TABS[v]?.[0] ?? ''
@@ -54,7 +54,7 @@ const firstTab = (v: ViewKey) => VIEW_TABS[v]?.[0] ?? ''
 /**
  * 주소 해시 → 화면·탭. 예전 주소는 그 화면 첫 탭으로:
  * #monthly(체크리스트) → 대시보드, #budget·#vendors → 결혼식 준비, #funds·#money* → 자금 현황, #trip → 신혼여행 준비,
- * #wedding/checklist → 결혼식 업체, #home/checklist → 신혼집 계약
+ * #wedding/checklist → 결혼식 업체, #home/checklist → 신혼집 할 일
  */
 export function parseHash(hash = typeof location === 'undefined' ? '' : location.hash): { view: ViewKey; tab: string } {
   const [h, t = ''] = hash.replace(/^#/, '').split('/')
@@ -63,8 +63,8 @@ export function parseHash(hash = typeof location === 'undefined' ? '' : location
     : h === 'home' ? 'home'
     : h === 'funds' || h.startsWith('money') ? 'money'
     : 'overview'
-  // 잠깐 있던 체크리스트 탭 주소: 결혼식은 업체(업체 계약 전 확인), 신혼집은 계약
-  const t2 = view === 'wedding' && t === 'checklist' ? 'vendors' : t
+  // 잠깐 있던 체크리스트 탭 주소: 결혼식은 업체(업체 계약 전 확인), 신혼집은 할 일
+  const t2 = view === 'home' && ['contract', 'loan'].includes(t) ? 'info' : view === 'wedding' && t === 'checklist' ? 'vendors' : t
   const tab = h === VIEW_KEY_OF[view] && VIEW_TABS[view]?.includes(t2) ? t2 : firstTab(view)
   return { view, tab }
 }
@@ -98,7 +98,7 @@ export function Planner() {
 
   const toast = useCallback((s: string) => { sonner.success(s) }, [])
   /** 화면 이동 */
-  const go = (v: ViewKey) => { setRoute({ view: v, tab: firstTab(v) }); window.scrollTo({ top: 0 }) }
+  const go = (v: ViewKey, target?: 'info' | 'plan') => { setRoute({ view: v, tab: target ?? firstTab(v) }); window.scrollTo({ top: 0 }) }
   // 주소 해시에 화면·탭을 남긴다(화면·탭을 바꾸면 기록에 쌓여 뒤로 가기로 돌아감)
   useEffect(() => {
     const h = hashOf(view, tab)

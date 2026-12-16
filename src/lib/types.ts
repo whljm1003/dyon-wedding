@@ -54,6 +54,8 @@ export type PaymentMethod = '계좌이체' | '카드' | '현금' | '기타' | ''
 export type PaymentPlan = '일시불' | '할부'
 
 export interface Payment {
+  /** 항목 안에서 구분하는 결제명 (예: 항공권) */
+  label?: string
   id: string
   kind: PaymentKind
   /** 결제 총액 (할부여도 총액) */
@@ -198,6 +200,7 @@ export interface PlannerData {
   checks: string[]
   safeDone: (boolean | null)[]
   checkDone: (boolean | null)[]
+  /** 이전 문서 호환용. 불러올 때 tasks로 옮기고 비운다. */
   tripTasks: TripTask[]
   budget: BudgetData
   finance: FinanceData

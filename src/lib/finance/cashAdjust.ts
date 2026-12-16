@@ -1,3 +1,4 @@
+import { paymentTitle } from '../paymentList'
 import { isBlank, won } from '../money'
 import { monthOf } from '../months'
 import type { BudgetData, BudgetItem, Payment, PlannerData } from '../types'
@@ -41,7 +42,7 @@ const absorbedMap = (budget: BudgetData, startMonth: string) => {
   const m = new Map<string, { label: string; amount: number }>()
   for (const it of budget.items) for (const p of it.payments ?? []) {
     const amount = absorbedPayment(it, p, startMonth)
-    if (amount) m.set(p.id, { label: `${it.name} ${p.kind}`, amount })
+    if (amount) m.set(JSON.stringify([it.id, p.id]), { label: paymentTitle(it, p), amount })
   }
   return m
 }

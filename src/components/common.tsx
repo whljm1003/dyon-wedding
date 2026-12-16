@@ -229,7 +229,7 @@ export function setPaymentPaid(update: (fn: (d: PlannerData) => void) => void, i
     prev = { paid: p.paid, paidDate: p.paidDate, needsCheck: p.needsCheck }
     p.paid = paid
     p.needsCheck = false
-    if (paid && !p.paidDate) p.paidDate = today
+    p.paidDate = paid ? today : ''
   })
   toast.success(paid ? `‘${label}’ 결제 완료로 표시했어요` : `‘${label}’ 결제 완료를 취소했어요`, {
     action: {

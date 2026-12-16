@@ -10,8 +10,8 @@ import type { BudgetItem, HomeCheck, HomeCheckGroup, HomeFund, HomeTopic, Payer,
  */
 export const HOME_CATEGORY = 'c-home'
 export const HOME_ITEM = 'i-home-own'
-const PAY_CONTRACT = 'pay-home-contract'
-const PAY_BALANCE = 'pay-home-balance'
+export const PAY_CONTRACT = 'pay-home-contract'
+export const PAY_BALANCE = 'pay-home-balance'
 
 export const LOAN_STEPS = ['예상', '상담·심사 중', '승인', '실행'] as const
 /** 예전 상태 값을 새 단계로 읽기 (저장 값은 사용자가 고를 때만 바뀜) */

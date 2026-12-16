@@ -1,3 +1,4 @@
+import { HomeBadge, HomeTopicSelect } from './HomeTopics'
 import { ChevronRight, ListChecks, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { toast as sonner } from 'sonner'
@@ -5,14 +6,14 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { cn } from '@/lib/utils'
-import { groupDone, HOME_TOPIC_LABEL, HOME_TOPICS, VENDOR_GROUP, type CheckGroupRow } from '../lib/areas'
+import { groupDone, VENDOR_GROUP, type CheckGroupRow } from '../lib/areas'
 import { uid } from '../lib/format'
 import { addCheckGroup, homeCheckGroups, removeCheckGroup, renameCheckGroup } from '../lib/home'
 import { checkText } from '../lib/validate'
 import type { HomeTopic, PlannerData } from '../lib/types'
 import { Checklist } from './Checklist'
 import { EntitySheet, PanelSheet } from './EntitySheet'
-import { SelectBox, TextInput } from './form'
+import { TextInput } from './form'
 import { ScheduleBadge } from './TaskBadges'
 
 type Update = (fn: (d: PlannerData) => void) => void
@@ -30,7 +31,7 @@ export function GroupRow({ g, schedule, onOpen }: { g: CheckGroupRow; schedule?:
       </span>
       <button type="button" onClick={onOpen} className="group/g flex min-h-11 min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1 py-1.5 text-left">
         <span className={cn('min-w-0 grow text-[15px] font-medium group-hover/g:text-primary', done && 'text-muted-foreground')}>
-          {g.name}<span className="sr-only"> 체크리스트</span>
+          {g.topic && <HomeBadge topic={g.topic} />}{g.name}<span className="sr-only"> 체크리스트</span>
         </span>
         <span className="flex shrink-0 items-center gap-1.5">
           <span data-badge="progress" className={cn('num inline-flex h-6 items-center gap-0.5 rounded-md px-1.5 text-[12px] leading-none font-semibold', done ? 'bg-success-soft text-success' : 'bg-muted text-muted-foreground')}>
@@ -129,7 +130,7 @@ export function GroupNameSheet({ update, toast, edit, topic, onClose }: {
       validate={(d) => [checkText(d.name, { required: true, max: 30, label: '묶음 이름' }).error].filter((e): e is string => !!e)}
       edit={(d, set) => <>
         <TextInput label="묶음 이름" required max={30} placeholder="예: 이사 날" value={d.name} onChange={(v) => set((x) => ({ ...x, name: v }))} />
-        {!edit && <SelectBox label="어느 탭에" value={d.topic} onChange={(v) => set((x) => ({ ...x, topic: v as HomeTopic }))} options={HOME_TOPICS.map((k) => ({ value: k, label: HOME_TOPIC_LABEL[k] }))} />}
+        {!edit && <HomeTopicSelect value={d.topic} onChange={topic => set(x => ({ ...x, topic }))} />}
       </>}
       onSave={(d) => {
         const name = checkText(d.name, { max: 30 }).value

@@ -1,3 +1,5 @@
+import { HomeTopicSelect } from './HomeTopics'
+import { HOME_TOPIC_LABEL, homeTopicOfTask, taskArea } from '../lib/areas'
 import { useState } from 'react'
 import { monthOf, todayStr } from '../lib/months'
 import { scheduleText } from '../lib/areas'
@@ -51,7 +53,7 @@ export function TaskSheet({ task, open, onOpenChange, update, onCreate, onSkip }
           ['종류', task.kind ?? '할 일'],
           ...(task.kind === '정할 일' ? [['정한 내용', task.status === '완료' ? (task.decision || '정했어요') : '아직 안 정했어요'] as [string, string]] : []),
           ['일정', scheduleText(task, todayStr())],
-          ['분류', task.category],
+          ['분류', taskArea(task) === 'home' ? '신혼집 · ' + HOME_TOPIC_LABEL[homeTopicOfTask(task)] : task.category],
           ['우선순위', task.priority],
           ['메모', task.notes],
         ]} />
@@ -87,10 +89,11 @@ function TaskEditFields({ d, set }: { d: Task; set: (fn: (x: Task) => Task) => v
       {d.kind === '정할 일' && d.status === '완료' && <TextInput label="정한 내용" max={100} value={d.decision ?? ''} onChange={(v) => set((x) => ({ ...x, decision: v }))} />}
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
-          <MonthSelect label="일정 (달)" value={d.month} onChange={(v) => { setMonthTouched(true); setAutoMonth(''); set((x) => ({ ...x, month: v })) }} months={MONTHS} />
+          <MonthSelect allowEmpty={d.category === '신혼여행'} emptyLabel="미정" label="일정 (달)" value={d.month} onChange={(v) => { setMonthTouched(true); setAutoMonth(''); set((x) => ({ ...x, month: v })) }} months={MONTHS} />
           {autoMonth && <p className="mt-1 text-[13px] text-muted-foreground">날짜에 맞춰 {monthLabel(autoMonth)}로 바꿨어요</p>}
         </div>
-        <SelectBox label="분류" value={d.category} onChange={(v) => set((x) => ({ ...x, category: v }))} options={TASK_CATEGORIES} />
+        <SelectBox label="분류" value={d.category} onChange={(v) => set((x) => ({ ...x, category: v, homeTopic: undefined }))} options={TASK_CATEGORIES} />
+        {taskArea(d) === 'home' && <HomeTopicSelect value={homeTopicOfTask(d)} onChange={homeTopic => set(x => ({ ...x, homeTopic }))} />}
         <SelectBox label="우선순위" value={d.priority} onChange={(v) => set((x) => ({ ...x, priority: v }))} options={['최우선', '높음', '보통']} />
         <SelectBox label="상태" value={d.status} onChange={(v) => set((x) => ({ ...x, status: v }))} options={STATUSES} />
       </div>

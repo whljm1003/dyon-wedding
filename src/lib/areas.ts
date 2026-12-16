@@ -1,9 +1,10 @@
+import { paymentRows } from './paymentList'
 import { blankPayment } from './budgetMigrate'
 import { itemMoney, total } from './finance/people'
 import { HOME_CATEGORY, HOME_COST_CATEGORY, HOME_COST_PAYMENT, homeCheckGroups, homeItem, homePlan } from './home'
 import { addMonths, monthOf } from './months'
 import { isClosedTask } from './tasks'
-import type { BudgetCategory, BudgetItem, HomeCheckGroup, HomeTopic, Payer, PaymentKind, PlannerData, Task } from './types'
+import type { BudgetCategory, BudgetItem, HomeCheckGroup, HomeTopic, Payer, Payment, PaymentKind, PlannerData, Task } from './types'
 
 /**
  * 영역 세 개(오너 결정 2026-12-14 메뉴 4개 개편): 결혼식 준비 / 신혼여행 준비 / 신혼집 준비.
@@ -70,6 +71,11 @@ export function homeTopicOfItem(i: Pick<BudgetItem, 'id' | 'categoryId' | 'linke
   if (i.categoryId === 'c-furnish') return 'furniture'
   return 'move'
 }
+// 주제별 결제 대상은 예산 대분류와 다르다. 대출 비용은 예비비에 있고 전세 자기부담은 전세 정보에서 관리한다.
+export function homePaymentItems(d: Pick<PlannerData, 'budget'>, topic: HomeTopic) {
+  return areaItems(d, 'home').filter(i => !i.linked && !i.coveredByVenue && homeTopicOfItem(i) === topic)
+}
+
 /** 체크리스트 묶음의 주제: 저장 값 → 기본 묶음(계약서 쓸 때·잔금 치를 때 = 계약, 전세대출 = 대출), 직접 만든 묶음은 계약 */
 export const homeTopicOfGroup = (g: Pick<HomeCheckGroup, 'id'> & Partial<Pick<HomeCheckGroup, 'homeTopic'>>): HomeTopic =>
   g.homeTopic ?? (g.id === 'loan' ? 'loan' : 'contract')
@@ -103,7 +109,7 @@ export function sortTasks(tasks: Task[]): Task[] {
 
 export interface AreaSummary {
   area: Area
-  /** 완료한 일(오너 결정 2026-12-14): 할 일(안 해도 됨 제외) + 체크리스트 묶음(하위가 다 체크되면 1개 완료). 신혼여행 '준비할 것'은 할 일 목록이라 센다 */
+  /** 일반 할 일 + 완료한 체크리스트 묶음 + 결제 완료 건 */
   done: number
   total: number
   /** 이번 달보다 앞선 달의 안 끝난 할 일 */
@@ -117,7 +123,7 @@ export interface AreaSummary {
 }
 
 type GroupData = Pick<PlannerData, 'homeCheckGroups' | 'homeChecks' | 'homeFund' | 'checks' | 'checkDone'>
-export function areaSummary(d: Pick<PlannerData, 'budget' | 'homeFund' | 'tasks' | 'tripTasks'> & Partial<GroupData>, area: Area, today: string): AreaSummary {
+export function areaSummary(d: Pick<PlannerData, 'budget' | 'homeFund' | 'tasks'> & Partial<GroupData>, area: Area, today: string): AreaSummary {
   const tm = monthOf(today)
   const house = homeItem(d)
   const holder = homePlan(d.homeFund).holder
@@ -128,13 +134,13 @@ export function areaSummary(d: Pick<PlannerData, 'budget' | 'homeFund' | 'tasks'
     left += total(m.future)
   }
   const tasks = areaTasks(d.tasks, area).filter((t) => t.status !== '해당 없음')
-  const trip = area === 'trip' ? d.tripTasks : []
   const groups = areaCheckGroups(d, area)
+  const payments = paymentRows(areaItems(d, area), today)
   return {
     area,
-    done: tasks.filter((t) => t.status === '완료').length + trip.filter((c) => c.done).length + groups.filter(groupDone).length,
-    total: tasks.length + trip.length + groups.length,
-    overdue: tasks.filter((t) => isLate(t, today)).length,
+    done: tasks.filter((t) => t.status === '완료').length + groups.filter(groupDone).length + payments.filter(r => r.payment.paid).length,
+    total: tasks.length + groups.length + payments.length,
+    overdue: tasks.filter((t) => isLate(t, today)).length + payments.filter(r => r.status === '기한 지남').length,
     need: paid + left, paid, left,
   }
 }
@@ -204,7 +210,7 @@ export function rangeText(r: TaskRange, today: string): string {
 }
 /** 정렬(오너 2026-12-14): 날짜순(기본) / 우선순위 높은 순 / 낮은 순. 같은 우선순위 안에서는 날짜순 */
 export type TaskSort = 'date' | 'high' | 'low'
-/** 우선순위 순위: 최우선 0 · 높음 1 · 보통(과 없음 — 하위 체크 묶음·준비할 것) 2 · 낮음 3 */
+/** 우선순위 순위: 최우선 0 · 높음 1 · 보통(과 없음 — 하위 체크 묶음) 2 · 낮음 3 */
 export const priorityRank = (p?: string) => (p === '최우선' ? 0 : p === '높음' ? 1 : p === '낮음' ? 3 : 2)
 export function sortEntries<T extends { key: string; priority?: string }>(list: T[], sort: TaskSort): T[] {
   const r = (x: T) => (sort === 'high' ? priorityRank(x.priority) : sort === 'low' ? -priorityRank(x.priority) : 0)
@@ -221,6 +227,7 @@ export interface AddMoneyDraft {
   itemId?: string
   name: string
   amount: number
+  details?: Pick<Payment, 'method' | 'plan' | 'months' | 'firstMonth' | 'notes' | 'label' | 'paidDate'>
   payKind: PaymentKind
   /** 결제일(선택). 비면 날짜 미정 결제, 이미 냈으면 오늘 */
   date: string
@@ -232,12 +239,12 @@ export interface AddMoneyDraft {
 }
 
 export function addAreaMoney(d: PlannerData, x: AddMoneyDraft, ids: { item: string; payment: string }, today: string): BudgetItem {
-  // 결제일이 없어도 금액·구분·낸 사람을 가진 '날짜 미정' 결제로 남긴다. 이미 냈는데 날짜가 없으면 오늘
-  const date = x.date || (x.paid ? today : '')
+  // 상세 입력에서는 기한과 실제 결제일을 구분한다. 기존 단일 날짜 입력도 지원한다.
+  const paidDate = x.paid ? (x.details ? x.details.paidDate : x.date) || today : ''
   const old = x.itemId ? d.budget.items.find((i) => i.id === x.itemId) : undefined
   const homeCost = !old && x.area === 'home' && x.categoryId === HOME_COST_CATEGORY
   // 신혼집 화면에서 추가하던 항목과 같은 모양(결제 id 고정)으로 만든다
-  const pay = blankPayment({ id: homeCost ? HOME_COST_PAYMENT : ids.payment, kind: x.payKind, amount: x.amount, dueDate: date, paidBy: x.payer, paid: x.paid, paidDate: x.paid ? date : '' })
+  const pay = blankPayment({ ...x.details, id: homeCost ? HOME_COST_PAYMENT : ids.payment, kind: x.payKind, amount: x.amount, dueDate: x.details ? x.date : x.date || paidDate, paidBy: x.payer, paid: x.paid, paidDate })
   if (old) {
     old.payments.push(pay)
     return old

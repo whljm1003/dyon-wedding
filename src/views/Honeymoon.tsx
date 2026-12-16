@@ -16,7 +16,7 @@ import { chosenCandidate, tripDateIssues, tripNights } from '../lib/trip'
 import type { TripCandidate } from '../lib/types'
 import type { ViewProps } from './types'
 
-/** 신혼여행 준비: 탭 여행 계획(여행지·정할 마감일·출발일) | 할 일(준비할 것 포함 한 목록) | 비용 */
+/** 신혼여행 준비: 탭 할 일 | 비용 | 여행 계획(여행지·정할 마감일·출발일) */
 export function Honeymoon({ data, update, toast, tab, setTab }: ViewProps & { tab: string; setTab: (t: string) => void }) {
   const [cand, setCand] = useState<TripCandidate | null>(null)
   const [cands, setCands] = useState(false)
@@ -32,10 +32,18 @@ export function Honeymoon({ data, update, toast, tab, setTab }: ViewProps & { ta
   return (
     <Tabs value={tab} onValueChange={setTab}>
       <TabsList aria-label="신혼여행 준비">
-        <TabsTrigger value="plan">여행 계획</TabsTrigger>
         <TabsTrigger value="todo">할 일</TabsTrigger>
         <TabsTrigger value="cost">비용</TabsTrigger>
+        <TabsTrigger value="plan">여행 계획</TabsTrigger>
       </TabsList>
+
+      <TabsContent value="todo">
+        <TaskList data={data} update={update} toast={toast} area="trip" />
+      </TabsContent>
+
+      <TabsContent value="cost">
+        <AreaCost data={data} update={update} toast={toast} area="trip" />
+      </TabsContent>
 
       <TabsContent value="plan">
         <Card className="gap-1 p-4 sm:px-5">
@@ -57,14 +65,6 @@ export function Honeymoon({ data, update, toast, tab, setTab }: ViewProps & { ta
             </div>
           </div>
         </Card>
-      </TabsContent>
-
-      <TabsContent value="todo">
-        <TaskList data={data} update={update} toast={toast} area="trip" />
-      </TabsContent>
-
-      <TabsContent value="cost">
-        <AreaCost data={data} update={update} toast={toast} area="trip" />
       </TabsContent>
 
       {/* 여행지 후보: 목록·추가·정하기(정하면 그 예상 금액이 신혼여행 비용) */}

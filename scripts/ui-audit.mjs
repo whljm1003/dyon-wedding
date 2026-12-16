@@ -229,8 +229,8 @@ for (const w of WIDTHS) {
     if (got !== want) { report.push({ width: w, where: `예전 주소 ${old}`, type: '예전 주소 이동 틀림', detail: `${want} 기대, ${got}` }); total++ }
   }
   // 화면·탭마다 열어 검사 (탭은 주소에 남는다: #wedding/cost 등). 영역 화면 탭은 1280에서 2,200px 넘으면 경고
-  const PAGES = ['overview', 'wedding', 'wedding/cost', 'wedding/vendors', 'honeymoon', 'honeymoon/todo', 'honeymoon/cost',
-    'home', 'home/loan', 'home/furniture', 'home/move', 'money', 'money/spent', 'money/todo']
+  const PAGES = ['overview', 'wedding', 'wedding/cost', 'wedding/vendors', 'honeymoon', 'honeymoon/cost', 'honeymoon/plan',
+    'home', 'home/cost', 'home/info', 'money', 'money/spent', 'money/todo']
   for (const h of PAGES) {
     await go(h)
     const got = await page.evaluate(() => location.hash)
@@ -318,7 +318,7 @@ for (const w of WIDTHS) {
     await go(h)
     if (await page.locator('[role=tab]:has-text("체크리스트")').count()) { report.push({ width: w, where: h, type: '체크리스트 탭 남음', detail: '' }); total++ }
   }
-  for (const [h, ids] of [['home', ['contract', 'balance']], ['home/loan', ['loan']]]) {
+  for (const [h, ids] of [['home', ['contract', 'balance', 'loan']]]) {
     await go(h)
     const got = await page.evaluate(() => [...document.querySelectorAll('main [data-group-row]')].map((e) => e.dataset.groupRow))
     if (ids.some((i) => !got.includes(i))) { report.push({ width: w, where: h, type: '묶음 줄 없음', detail: `${ids.join(',')} 기대, ${got.join(',')}` }); total++ }
@@ -349,7 +349,7 @@ for (const w of WIDTHS) {
     await closeAll()
   }
   // 탭 줄: 줄바꿈·잘림 없이(넘치면 가로 스크롤), 고른 탭이 보임
-  await go('home/move')
+  await go('home/info')
   const tabVis = await page.evaluate(() => {
     const l = document.querySelector('[role=tablist]'); const t = l?.querySelector('[data-state=active]'); if (!l || !t) return null
     const a = l.getBoundingClientRect(), b = t.getBoundingClientRect()
@@ -454,7 +454,7 @@ for (const w of WIDTHS) {
     await closeAll()
   }
   // 신혼여행: 여행지 줄 → 후보 시트 → 후보 추가 모달
-  await go('honeymoon')
+  await go('honeymoon/plan')
   if (await clickFirst('main button[data-trip-candidates]')) {
     await check('여행지 후보 시트', 'sheet')
     if (await clickFirst('[data-slot=sheet-content] button:has-text("후보 추가")')) { await check('여행지 후보 추가', 'dialog'); await escClean('후보 추가 닫기') }
@@ -463,11 +463,12 @@ for (const w of WIDTHS) {
   await go('honeymoon/cost')
   if (await clickFirst('main [data-slot=card]:has(h3:has-text("비용")) button:has-text("추가")')) { await check('신혼여행 비용 추가', 'dialog'); await escClean('신혼여행 비용 추가 닫기') }
   // 신혼집: 전세 고치기 시트, 대출 고치기 시트, 가구·가전 비용 추가
-  await go('home')
+  await go('home/info')
   if (await clickFirst('main button:text-is("수정")')) { await check('신혼집 정보 수정', 'sheet'); await escClean('신혼집 정보 닫기') }
-  await go('home/loan')
-  if (await clickFirst('main button:text-is("수정")')) { await check('전세대출 수정', 'sheet'); await escClean('전세대출 닫기') }
-  await go('home/furniture')
+  await go('home/info')
+  if (await clickFirst('main [data-slot=card]:has(h3:has-text("전세대출")) button:text-is("수정")')) { await check('전세대출 수정', 'sheet'); await escClean('전세대출 닫기') }
+  await go('home/cost')
+  await clickFirst('[aria-label="신혼집 주제 필터"] button:text-is("가구·가전")')
   if (await clickFirst('main [data-slot=card]:has(h3:has-text("비용")) button:has-text("추가")')) { await check('가구·가전 비용 추가', 'dialog'); await escClean('가구·가전 비용 추가 닫기') }
   // 업체 상세 (결혼식 준비 업체 탭)
   await go('wedding/vendors')

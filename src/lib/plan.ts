@@ -29,7 +29,7 @@ export function monthPlan(d: Pick<PlannerData, 'budget' | 'tasks' | 'trip' | 'ho
   const isThis = month === tm
   const open = (t: Task) => t.status !== '완료'
   const spend: SpendEntry[] = listPayments(d.budget)
-    .filter((x) => !x.payment.paid && x.payment.dueDate && (monthOf(x.payment.dueDate) === month || (isThis && monthOf(x.payment.dueDate) < tm)))
+    .filter((x) => !x.item.coveredByVenue && Number(x.payment.amount) > 0 && !x.payment.paid && x.payment.dueDate && (monthOf(x.payment.dueDate) === month || (isThis && monthOf(x.payment.dueDate) < tm)))
     .map((x) => ({ type: 'payment' as const, item: x.item, payment: x.payment, overdue: x.payment.dueDate < today }))
   // 날짜 미정 남은 결제는 이번 달 묶음에(날짜를 넣으라고)
   // 신혼집 자기부담금은 이미 마련한 돈이라 날짜 없이 '쓸 돈'에 띄우지 않는다(대신 할 일 '날짜 넣기')

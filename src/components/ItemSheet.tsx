@@ -119,9 +119,9 @@ export function ItemSheet({ item, isNew, categories, vendors, update, onSave, on
                 const date = paymentDate(p)
                 return (
                   <li key={p.id} className="flex min-h-14 items-center gap-3 py-2">
-                    <button type="button" onClick={() => setPayEdit({ p, isNew: false })} className="group/pay min-w-0 flex-1 text-left" aria-label={`${p.kind} 결제 수정`}>
+                    <button type="button" onClick={() => setPayEdit({ p, isNew: false })} className="group/pay min-w-0 flex-1 text-left" aria-label={`${p.label || p.kind} 결제 수정`}>
                       <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <span className="font-semibold group-hover/pay:text-primary">{p.kind}{isInstallment(p) && <span className="ml-1 text-sm font-normal text-muted-foreground">· {p.months}개월 할부</span>}</span>
+                        <span className="font-semibold group-hover/pay:text-primary">{p.label || (p.kind === '기타' ? '일반 결제' : p.kind)}{isInstallment(p) && <span className="ml-1 text-sm font-normal text-muted-foreground">· {p.months}개월 할부</span>}</span>
                         {p.needsCheck ? <Pill tone="warning">확인 필요</Pill> : !p.paid && p.dueDate && p.dueDate < today ? <Pill tone="danger">기한 지남</Pill> : null}
                       </span>
                       <span className="mt-0.5 block text-sm text-muted-foreground">{date ? `${p.paid ? '낸 날' : '낼 날'} ${formatKoDate(date)}` : '날짜 미정 (결혼식 날로 가정)'}{p.paidBy && p.paidBy !== 'both' ? ` · ${p.paidBy === 'groom' ? '신랑' : '신부'}` : ' · 같이'}{p.method && ` · ${p.method}`}{p.paid && isInstallment(p) ? ` · 남은 할부 ${fmtWon(prog.left)}` : ''}</span>
@@ -143,12 +143,12 @@ export function ItemSheet({ item, isNew, categories, vendors, update, onSave, on
     />
     {payEdit && (
       <EntitySheet<Payment> asDialog open startInEdit onOpenChange={(o) => !o && setPayEdit(null)} value={payEdit.p}
-        title={payEdit.isNew ? `${item.name} · 결제 추가` : `${item.name} · ${payEdit.p.kind}`} view={null}
+        title={payEdit.isNew ? `${item.name} · 결제 추가` : `${item.name} · ${payEdit.p.label || (payEdit.p.kind === '기타' ? '일반 결제' : payEdit.p.kind)}`} view={null}
         validate={(d) => itemIssues({ ...item, payments: [d] }, today).errors}
         edit={(d, set, valid) => <PaymentFields p={d} setPay={(patch) => set((x) => ({ ...x, ...patch }))} iss={itemIssues({ ...item, payments: [d] }, today).payments[d.id] ?? {}} valid={valid} showKind autoSelectAmount={payEdit.isNew && !isBlank(payEdit.p.amount)} />}
         onSave={(d) => { savePayment(d); toast.success(payEdit.isNew ? '결제를 추가했어요' : '저장했어요') }}
         onDelete={payEdit.isNew ? undefined : () => { removePayment(payEdit.p.id); toast.success('결제를 뺐어요') }}
-        deleteConfirm={`‘${payEdit.p.kind}’ 결제를 일정에서 빼요.`} />
+        deleteConfirm={`‘${payEdit.p.label || (payEdit.p.kind === '기타' ? '일반 결제' : payEdit.p.kind)}’ 결제를 일정에서 빼요.`} />
     )}
     </>
   )
@@ -214,7 +214,7 @@ function ItemEditForm({ x, setX, valid, categories, vendors, update }: {
           return (
             <div key={p.id} className={cn('grid gap-4 rounded-xl border p-4', p.paid ? 'border-success/40 bg-success-soft/30' : 'bg-card')}>
               <div className="flex items-center justify-between gap-2">
-                <SelectBox ariaLabel="결제 구분" value={p.kind} onChange={(v) => setPay(p.id, { kind: v as PaymentKind })} options={KINDS} triggerClassName="w-32 font-semibold" />
+                <SelectBox ariaLabel="결제 구분" value={p.kind} onChange={(v) => setPay(p.id, { kind: v as PaymentKind })} options={KINDS.map(value => ({ value, label: value === '기타' ? '일반 결제' : value }))} triggerClassName="w-32 font-semibold" />
                 <Button type="button" variant="ghost" className="text-muted-foreground hover:text-destructive" onClick={() => setX((q) => ({ ...q, payments: q.payments.filter((y) => y.id !== p.id) }))}><Trash2 className="size-4" />이 결제 삭제</Button>
               </div>
               <PaymentFields p={p} setPay={(patch) => setPay(p.id, patch)} iss={iss} valid={valid} />
@@ -239,9 +239,11 @@ function ItemEditForm({ x, setX, valid, categories, vendors, update }: {
 }
 
 /** 결제 한 건의 입력칸 (편집 화면 목록과 '결제 추가' 모달이 같이 씀) */
-function PaymentFields({ p, setPay, iss, valid, showKind, autoSelectAmount }: {
+export function PaymentFields({ p, setPay, iss, valid, showKind, autoSelectAmount, linked, labelPlaceholder }: {
   p: Payment; setPay: (patch: Partial<Payment>) => void; iss: Record<string, { error?: string; warning?: string }>; valid: (k: string) => (ok: boolean) => void; showKind?: boolean
   /** 미리 채운 금액을 바로 고쳐 쓸 수 있게 선택한 채로 연다 */
+  labelPlaceholder?: string
+  linked?: boolean
   autoSelectAmount?: boolean
 }) {
   const today = todayStr()
@@ -255,12 +257,13 @@ function PaymentFields({ p, setPay, iss, valid, showKind, autoSelectAmount }: {
   const amountWarning = isBlank(p.amount) && !submitted ? undefined : iss.amount?.warning
   return (
     <>
-      {showKind && <SelectBox label="결제 구분" value={p.kind} onChange={(v) => setPay({ kind: v as PaymentKind })} options={KINDS} />}
+      {showKind && <SelectBox label="결제 구분" value={p.kind} onChange={(v) => setPay({ kind: v as PaymentKind })} options={KINDS.map(value => ({ value, label: value === '기타' ? '일반 결제' : value }))} />}
+      <TextInput label="결제명 (선택)" placeholder={labelPlaceholder ?? "예: 예약금, 추가 비용"} value={p.label ?? ''} max={60} onChange={v => setPay({ label: v })} />
       {/* 라벨이 바뀌지 않는 두 칸 선택 (체크박스는 라벨이 상태에 따라 바뀌어 반대로 누르기 쉬웠다) */}
       <div role="radiogroup" aria-label="결제 여부" className="grid grid-cols-2 gap-1 rounded-md border bg-muted/60 p-1">
         {([[false, '아직 안 냈어요'], [true, '냈어요']] as const).map(([v, l]) => (
           <button key={l} type="button" role="radio" aria-checked={p.paid === v}
-            onClick={() => p.paid !== v && setPay({ paid: v, paidDate: v && !p.paidDate ? today : p.paidDate, needsCheck: false })}
+            onClick={() => p.paid !== v && setPay({ paid: v, paidDate: v ? p.paidDate || today : '', needsCheck: false })}
             className={cn('flex h-10 items-center justify-center gap-1.5 rounded-[8px] text-[15px] font-semibold transition-colors duration-150',
               p.paid === v ? (v ? 'bg-success-soft text-success shadow-sm ring-1 ring-success/30' : 'bg-card text-foreground shadow-sm ring-1 ring-border') : 'text-muted-foreground hover:text-foreground')}>
             {p.paid === v && <Check className="size-4" aria-hidden />}{l}
@@ -269,11 +272,11 @@ function PaymentFields({ p, setPay, iss, valid, showKind, autoSelectAmount }: {
       </div>
       <PayerPicker label={p.paid ? '낸 사람' : '낼 사람'} value={p.paidBy} onChange={(v) => setPay({ paidBy: v })} />
               <div className="grid gap-4 sm:grid-cols-2">
-                <MoneyInput label="금액 (총액)" value={p.amount} onChange={(v) => setPay({ amount: v })} onValidity={valid(`${p.id}-amount`)} warning={amountWarning} autoSelect={autoSelectAmount} />
-                <DateInput label="결제 예정일" value={p.dueDate} onChange={(v) => setPay({ dueDate: v })} warning={iss.dueDate?.warning} />
+                {linked ? <p className="text-sm">전세 자기부담금 {fmtWon(p.amount)} · 금액은 전세 정보에서 수정해 주세요.</p> : <MoneyInput label="금액 (총액)" value={p.amount} onChange={(v) => setPay({ amount: v })} onValidity={valid(`${p.id}-amount`)} warning={amountWarning} autoSelect={autoSelectAmount} />}
+                <DateInput label="결제 기한" value={p.dueDate} onChange={(v) => setPay({ dueDate: v })} warning={iss.dueDate?.warning} />
                 {p.paid && <DateInput label="실제 결제일" value={p.paidDate} onChange={(v) => setPay({ paidDate: v })} warning={iss.paidDate?.warning} />}
-                <SelectBox label="결제 수단" value={p.method} onChange={(v) => setPay({ method: v as PaymentMethod })} options={[{ value: '', label: '선택 안 함' }, ...METHODS]} />
-                <SelectBox label="일시불 / 할부" value={p.plan} onChange={(v) => setPay({ plan: v as PaymentPlan })} options={['일시불', '할부']} />
+                <SelectBox label="결제 수단" value={p.method} onChange={(v) => setPay({ method: v as PaymentMethod, ...(v !== '카드' ? { plan: '일시불', months: '', firstMonth: '' } : {}) })} options={[{ value: '', label: '미정' }, ...METHODS]} />
+                {(p.method === '카드' || p.plan === '할부') && <SelectBox label="일시불 / 할부" value={p.plan} onChange={(v) => setPay({ plan: v as PaymentPlan, ...(v === '일시불' ? { months: '', firstMonth: '' } : {}) })} options={['일시불', '할부']} />}
                 {p.plan === '할부' && <>
                   <div>
                     <IntInput label="할부 개월 수" {...RANGES.installmentMonths} value={p.months} onChange={(v) => setPay({ months: v })} onValidity={valid(`${p.id}-months`)} />
@@ -285,6 +288,7 @@ function PaymentFields({ p, setPay, iss, valid, showKind, autoSelectAmount }: {
                   </div>
                 </>}
               </div>
+              <TextInput label="결제 메모" value={p.notes} max={200} onChange={v => setPay({ notes: v })} />
               {inst && sch.length > 0 && (
                 <div className="rounded-lg bg-info-soft px-3 py-2 text-[15px] text-info">
                   월 <b className="num">{fmtWon(sch[1]?.amount ?? sch[0].amount)}</b> × {p.months}개월 · {formatKoMonth(first)}부터

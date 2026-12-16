@@ -52,3 +52,31 @@ describe('신혼여행 계획 마이그레이션', () => {
     expect(toPlain(migrate(structuredClone(once)))).toEqual(once)
   })
 })
+
+describe('신혼여행 준비 목록 통합', () => {
+  it('기존 메모와 완료 상태를 유지하고 다시 불러와도 수정·삭제를 유지한다', () => {
+    const raw = { tasks: [], tripTasks: [
+      { id: 'trip0', name: '여권 재발급', notes: '수령 완료', done: true },
+      { id: 'trip1', name: '숙소 비교', notes: '', done: false },
+    ] }
+    const d = migrate(raw)
+    expect(d.tripTasks).toEqual([])
+    expect(d.tasks.find(t => t.id === 'trip0')).toMatchObject({
+      name: '여권 재발급', notes: '수령 완료', category: '신혼여행', status: '완료', priority: '보통', month: '', due: '',
+    })
+    const item = d.tasks.find(t => t.id === 'trip1')!
+    expect(item.status).toBe('미확인')
+    Object.assign(item, { name: '숙소 결정', kind: '정할 일', priority: '높음', due: '2027-02-12', month: '2027-02' })
+    d.tasks = d.tasks.filter(t => t.id !== 'trip0')
+    expect(migrate(toPlain(d)).tasks).toEqual(d.tasks)
+  })
+
+  it('기존 일반 할 일과 ID가 겹쳐도 두 항목 모두 유지한다', () => {
+    const t = createDefaults().tasks[0]
+    const d = migrate({ tasks: [t], tripTasks: [{ id: t.id, name: '보험', notes: '', done: false }] })
+    expect(new Set(d.tasks.map(x => x.id)).size).toBe(d.tasks.length)
+    expect(d.tasks).toContainEqual(t)
+    expect(d.tasks.find(x => x.name === '보험')?.category).toBe('신혼여행')
+    expect(migrate(d).tasks).toEqual(d.tasks)
+  })
+})

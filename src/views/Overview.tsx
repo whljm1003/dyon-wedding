@@ -1,3 +1,5 @@
+import { PaymentEditor } from '../components/PaymentList'
+import { paymentMethod, paymentRows, paymentTitle } from '../lib/paymentList'
 import { ChevronRight, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
@@ -24,7 +26,7 @@ import { toast as sonner } from 'sonner'
 import { toggleTask, type ViewProps } from './types'
 import { AREA_LABEL, AREAS, areaSummary, isLate, itemArea, taskTag, type Area, type AreaSummary } from '../lib/areas'
 
-type Go = (v: 'wedding' | 'honeymoon' | 'home' | 'money') => void
+type Go = (v: 'wedding' | 'honeymoon' | 'home' | 'money', target?: 'info' | 'plan') => void
 const AREA_VIEW: Record<Area, 'wedding' | 'honeymoon' | 'home'> = { wedding: 'wedding', trip: 'honeymoon', home: 'home' }
 
 /** 영역 카드: 완료 n/m 막대(할 일만) · 예상 비용 · 남은 결제 — 카드 전체를 누르면 그 영역 화면 */
@@ -42,7 +44,7 @@ function AreaCard({ a, onClick }: { a: AreaSummary; onClick: () => void }) {
       </span>
       <span className="grid gap-0.5 border-t pt-2 text-sm">
         <span className="flex justify-between gap-2"><span className="text-muted-foreground">예상 비용</span><b className="num">{fmtWon(a.need)}</b></span>
-        <span className="flex justify-between gap-2"><span className="text-muted-foreground">남은 결제</span><span className="num">{fmtWon(a.left)}</span></span>
+        <span className="flex justify-between gap-2"><span className="text-muted-foreground">앞으로 나갈 돈</span><span className="num">{fmtWon(a.left)}</span></span>
       </span>
     </button>
   )
@@ -58,6 +60,8 @@ export function Overview({ data, update, toast, goView }: ViewProps & { goView: 
   const [addFor, setAddFor] = useState<string | null>(null)
   const [payFor, setPayFor] = useState<{ id: string; start: { preset?: Partial<Payment>; paymentId?: string } } | null>(null)
   const today = todayStr()
+  const editing = payFor?.start.paymentId ? paymentRows(data.budget.items, today)
+    .find(r => r.item.id === payFor.id && r.payment.id === payFor.start.paymentId) : null
   const tm = monthOf(today)
   const f = data.finance
   const s = moneySummary(data, today)
@@ -147,7 +151,8 @@ export function Overview({ data, update, toast, goView }: ViewProps & { goView: 
           onSave={(d) => { update((x) => { const t = x.tasks.find((k) => k.id === decide.id); if (t) { t.status = '완료'; t.decision = d.decision.trim() } }); toast(`‘${decide.name}’ 정했어요`) }} />
       )}
       {openTask && <TaskSheet task={openTask} open onOpenChange={(o) => !o && setOpenTask(null)} update={update} onSkip={() => skipTask(update, openTask)} />}
-      {payFor && <ItemSheetById data={data} update={update} toast={toast} id={payFor.id} onClose={() => setPayFor(null)} startPayment={payFor.start} />}
+      {editing && <PaymentEditor row={editing} data={data} update={update} toast={toast} onClose={() => setPayFor(null)} />}
+      {payFor && !payFor.start.paymentId && <ItemSheetById data={data} update={update} toast={toast} id={payFor.id} onClose={() => setPayFor(null)} startPayment={payFor.start} />}
     </>
   )
 }
@@ -183,18 +188,18 @@ function PlanCard({ plan, title, today, onAdd, onPay, onAddDate, onPaid, onToggl
       {plan.spend.length > 0 && <>{sub('쓸 돈', plan.spend.length)}
         <ul className="divide-y">
           {plan.spend.map((e) => e.type === 'undated'
-            ? <UndatedPaymentRow key={`u-${e.item.id}`} name={e.item.name} kind={`${e.kind} · ${AREA_LABEL[itemArea(e.item)]}`} amount={e.amount} onAddDate={() => (e.item.linked ? goView('home') : onAddDate(e.item.id, e.amount))} />
+            ? <UndatedPaymentRow key={`u-${e.item.id}`} name={e.item.name} kind={`${e.kind} · ${AREA_LABEL[itemArea(e.item)]}`} amount={e.amount} onAddDate={() => (e.item.linked ? goView('home', 'info') : onAddDate(e.item.id, e.amount))} />
             : (
-              <li key={e.payment.id} className="flex min-h-12 items-center gap-2 py-1">
+              <li key={JSON.stringify([e.item.id, e.payment.id])} className="flex min-h-12 items-center gap-2 py-1">
                 <button type="button" onClick={() => onPay(e.item.id, e.payment.id)} className="group/pay flex min-h-11 min-w-0 flex-1 items-center gap-3 text-left">
                   <span className={cn('num w-14 shrink-0 text-sm', e.overdue ? 'font-semibold text-destructive' : 'text-muted-foreground')}>{formatKoDate(e.payment.dueDate, { year: false, weekday: false })}</span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[15px] font-medium group-hover/pay:text-primary">{e.item.name} <span className="text-muted-foreground">{e.payment.kind}</span></span>
-                    <span className="block text-[13px] text-muted-foreground">{e.overdue ? '기한 지남 · ' : ''}{PAYER_LABEL[e.payment.paidBy ?? 'both']} · {AREA_LABEL[itemArea(e.item)]}</span>
+                    <span className="block truncate text-[15px] font-medium group-hover/pay:text-primary">{paymentTitle(e.item, e.payment)}</span>
+                    <span className="block text-[13px] text-muted-foreground">{e.overdue ? '기한 지남 · ' : ''}{paymentMethod(e.payment)} · {PAYER_LABEL[e.payment.paidBy ?? 'both']} · {AREA_LABEL[itemArea(e.item)]}</span>
                   </span>
                   <b className="num shrink-0 text-[15px]">{fmtWon(e.payment.amount)}</b>
                 </button>
-                <PaidButton paid={e.payment.paid} onToggle={() => onPaid(e.item.id, e.payment, `${e.item.name} ${e.payment.kind}`)} />
+                <PaidButton paid={e.payment.paid} onToggle={() => onPaid(e.item.id, e.payment, paymentTitle(e.item, e.payment))} />
               </li>
             ))}
         </ul>
@@ -204,10 +209,10 @@ function PlanCard({ plan, title, today, onAdd, onPay, onAddDate, onPaid, onToggl
         <ul className="divide-y">
           {plan.decide.map((e) => e.type === 'trip' ? (
             <li key="trip" className="flex min-h-12 items-center gap-2 py-1">
-              <button type="button" onClick={() => goView('honeymoon')} className="min-h-11 min-w-0 flex-1 text-left text-[15px] font-medium hover:text-primary">
+              <button type="button" onClick={() => goView('honeymoon', 'plan')} className="min-h-11 min-w-0 flex-1 text-left text-[15px] font-medium hover:text-primary">
                 신혼여행지 정하기 <span className={cn('num text-[13px]', e.due < today ? 'font-semibold text-destructive' : 'text-muted-foreground')}>(마감 {formatKoDate(e.due, { year: false, weekday: false })})</span> <Tag>신혼여행</Tag>
               </button>
-              <Button variant="outline" size="sm" className="shrink-0" onClick={() => goView('honeymoon')}>정하러 가기</Button>
+              <Button variant="outline" size="sm" className="shrink-0" onClick={() => goView('honeymoon', 'plan')}>정하러 가기</Button>
             </li>
           ) : (
             <li key={e.task.id} className="flex min-h-12 items-center gap-2 py-1">
@@ -224,12 +229,12 @@ function PlanCard({ plan, title, today, onAdd, onPay, onAddDate, onPaid, onToggl
         <ul className="divide-y">
           {plan.todo.map((e) => e.type === 'homeDates' ? (
             <li key="homeDates" className="flex min-h-12 items-center gap-2 py-1">
-              <button type="button" onClick={() => goView('home')} className="min-h-11 min-w-0 flex-1 text-left text-[15px] font-medium hover:text-primary">신혼집 계약금·잔금 날짜 넣기 <Tag>신혼집</Tag></button>
+              <button type="button" onClick={() => goView('home', 'info')} className="min-h-11 min-w-0 flex-1 text-left text-[15px] font-medium hover:text-primary">신혼집 계약금·잔금 날짜 넣기 <Tag>신혼집</Tag></button>
               <span className="shrink-0 text-sm font-semibold text-primary">입력 ›</span>
             </li>
           ) : e.type === 'loan' ? (
             <li key="loan" className="flex min-h-12 items-center gap-2 py-1">
-              <button type="button" onClick={() => goView('home')} className="min-h-11 min-w-0 flex-1 text-left text-[15px] font-medium hover:text-primary">
+              <button type="button" onClick={() => goView('home', 'info')} className="min-h-11 min-w-0 flex-1 text-left text-[15px] font-medium hover:text-primary">
                 전세대출 승인 받기 <span className="num text-[13px] text-muted-foreground">(잔금 {formatKoDate(e.balanceDate, { year: false, weekday: false })})</span> <Tag>신혼집</Tag>
               </button>
               <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
