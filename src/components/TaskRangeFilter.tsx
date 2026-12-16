@@ -23,7 +23,7 @@ const OFF = 'bg-card text-foreground hover:border-primary/40'
 export function TaskToolbar({ range, onRange, sort, onSort, today }: { range: TaskRange; onRange: (r: TaskRange) => void; sort: TaskSort; onSort: (s: TaskSort) => void; today: string }) {
   const month = range.kind === 'range' && range.preset === 'month'
   return (
-    <div data-task-filter="" role="toolbar" aria-label="할 일 도구" className="mt-1 mb-1 flex min-w-0 flex-nowrap items-center gap-1.5">
+    <div data-task-filter="" role="toolbar" aria-label="할 일 도구" className="flex min-w-0 max-w-full flex-nowrap items-center gap-1.5">
       <RangeButton value={range} onChange={onRange} today={today} />
       <button type="button" aria-pressed={month} data-chip="month" onClick={() => onRange(month ? { kind: 'all' } : presetRange('month', today))}
         className={cn(FILTER_BTN, month ? ON : OFF)}>이번 달</button>
@@ -59,12 +59,14 @@ function RangeButton({ value, onChange, today }: { value: TaskRange; onChange: (
   const small = useSmallScreen()
   const [open, setOpen] = useState(false)
   const on = value.kind !== 'all'
+  const month = value.kind === 'range' && value.preset === 'month'
   const trigger = (
     <button type="button" data-range-button="" aria-haspopup="dialog" aria-expanded={open} aria-label={on ? `기간 ${rangeText(value, today)} · 바꾸기` : '기간 고르기'}
       className={cn('inline-flex h-full min-w-0 items-center gap-1 rounded-full text-[14px] font-semibold', on ? 'pr-1 pl-3' : 'px-3')} onClick={() => setOpen(true)}>
       {/* 기간을 고르면 글씨가 길어 휴대폰에서는 달력 아이콘을 뺀다 */}
       <CalendarRange className={cn('size-4 shrink-0', on && 'max-sm:hidden')} aria-hidden />
-      <span className="num min-w-0 truncate">{on ? rangeText(value, today) : '기간'}</span>
+      <span className={cn('num min-w-0 truncate', month && 'max-[375px]:hidden')}>{on ? rangeText(value, today) : '기간'}</span>
+      {month && <span className="num min-[375px]:hidden">{Number(value.from.slice(5, 7))}월 전체</span>}
     </button>
   )
   const body = <RangePicker value={value} today={today} onDone={(r) => { onChange(r); setOpen(false) }} />

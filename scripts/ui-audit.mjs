@@ -287,7 +287,10 @@ for (const w of WIDTHS) {
     await check('기간 달력', await scopeOf())
     await closeAll()
   }
-  if (await clickFirst('[data-chip=month]')) {
+  if (await page.locator('[data-chip=month]').count()) {
+    if (await page.locator('[data-chip=month]').getAttribute('aria-pressed') !== 'true') {
+      report.push({ width: w, where: '이번 달', type: '기본 선택 안 됨', detail: await rangeLabel() }); total++
+    }
     const lab = await rangeLabel(), b2 = await barOf()
     if (!/~/.test(lab)) { report.push({ width: w, where: '이번 달', type: '기간 글씨', detail: lab }); total++ }
     if (badBar(b2)) { report.push({ width: w, where: '이번 달 켬', type: '도구 줄 모양', detail: JSON.stringify(b2) }); total++ }

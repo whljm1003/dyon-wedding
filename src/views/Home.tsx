@@ -85,9 +85,10 @@ export function Home({ data, update, toast, tab, setTab }: ViewProps & { tab: st
         <TabsTrigger value="info">전세·대출</TabsTrigger>
       </TabsList>
 
-      {tab !== 'info' && <HomeFilter value={topic} onChange={setTopic} />}
+      {tab === 'cost' && <HomeFilter value={topic} onChange={setTopic} />}
       <TabsContent value="todo">
         <TaskList data={data} update={update} toast={toast} area="home" homeTopic={topic}
+          topicFilter={<HomeFilter value={topic} onChange={setTopic} />}
           filter={(t: Task) => !topic || homeTopicOfTask(t) === topic} groups={groups.filter(g => !topic || g.topic === topic)} />
       </TabsContent>
       <TabsContent value="cost">

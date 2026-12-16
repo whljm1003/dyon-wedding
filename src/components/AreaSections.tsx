@@ -18,7 +18,7 @@ import { TaskBadges } from './TaskBadges'
 import { CheckGroupSheet, GroupNameSheet, GroupRow } from './CheckGroups'
 import { TaskToolbar } from './TaskRangeFilter'
 export { PriorityBadge, ScheduleBadge, TaskBadges } from './TaskBadges'
-import { addAreaMoney, AREA_LABEL, AREA_TASK_CATEGORY, areaCategories, areaItems, areaSummary, areaTasks, homePaymentItems, homeTopicOfItem, homeTopicOfTask, itemArea, taskArea, HOME_TOPICS, HOME_TOPIC_LABEL, groupDone, inTaskRange, isLate, MONEY_TASK_CATEGORY, scheduleKey, scheduleText as scheduleTextOf, sortEntries, sortTasks, type Area, type CheckGroupRow, type TaskRange, type TaskSort } from '../lib/areas'
+import { addAreaMoney, AREA_LABEL, AREA_TASK_CATEGORY, areaCategories, areaItems, areaSummary, areaTasks, homePaymentItems, homeTopicOfItem, homeTopicOfTask, itemArea, taskArea, HOME_TOPICS, HOME_TOPIC_LABEL, groupDone, inTaskRange, isLate, MONEY_TASK_CATEGORY, presetRange, scheduleKey, scheduleText as scheduleTextOf, sortEntries, sortTasks, type Area, type CheckGroupRow, type TaskRange, type TaskSort } from '../lib/areas'
 import { formatKoDate } from '../lib/dates'
 import { itemAmounts } from '../lib/finance/budget'
 import { uid } from '../lib/format'
@@ -117,11 +117,12 @@ export function skipTask(update: ViewProps['update'], t: Task) {
 /**
  * 할 일 한 목록(오너 결정 2026-12-14): 안 끝난 것 일정순 → 끝난 것 맨 아래(취소선). 줄 오른쪽에 뱃지(우선순위·일정), 지난 일정인데 안 끝났으면 주황.
  * 체크리스트 묶음도 같은 목록의 한 줄(하위 체크가 있는 할 일): 날짜가 있으면 그 날짜 자리, 모르면 끝. 다 체크하면 끝난 쪽으로.
- * 머리 아래 도구 줄 [기간 ▾] [이번 달] [정렬 ▾](할 일이 3개 이하면 숨김). 고른 값은 이 카드 안 상태(탭을 바꾸면 처음으로).
+ * 탭을 열면 이번 달로 시작하고, 목록이 짧아도 기간을 해제할 수 있다.
  * area가 null이면 자금 할 일. filter로 신혼집 주제만 골라 볼 수 있다(추가할 때 그 주제로).
  */
-export function TaskList({ data, update, toast, area, filter, homeTopic, groups = [], title = '할 일' }: ViewProps & {
+export function TaskList({ data, update, toast, area, filter, homeTopic, topicFilter, groups = [], title = '할 일' }: ViewProps & {
   area: Area | null; filter?: (t: Task) => boolean; homeTopic?: HomeTopic; title?: string
+  topicFilter?: React.ReactNode
   /** 이 목록에 넣을 체크리스트 묶음 */
   groups?: CheckGroupRow[]
 }) {
@@ -132,32 +133,29 @@ export function TaskList({ data, update, toast, area, filter, homeTopic, groups 
   const [decide, setDecide] = useState<Task | null>(null)
   const [adding, setAdding] = useState(false)
   const [addingGroup, setAddingGroup] = useState(false)
-  const [range, setRange] = useState<TaskRange>({ kind: 'all' })
+  const [range, setRange] = useState<TaskRange>(() => presetRange('month', today))
   const [sort, setSort] = useState<TaskSort>('date')
   const list = sortTasks(areaTasks(data.tasks, area).filter((t) => !filter || filter(t)))
   const [payment, setPayment] = useState<PaymentRow | null>(null)
   const payments = area ? paymentRows(areaItems(data, area).filter(i => !homeTopic || homeTopicOfItem(i) === homeTopic), today) : []
   const doneCount = payments.filter(r => r.payment.paid).length + list.filter((t) => t.status === '완료').length + groups.filter(groupDone).length
   const totalCount = payments.length + list.length + groups.length
-  const showFilter = area === 'home' || totalCount > 3
-  const r: TaskRange = showFilter ? range : { kind: 'all' }
   // 한 목록: 할 일·묶음을 일정 열쇠로 섞는다(날짜 없음 = 끝). 묶음은 우선순위 '보통'으로 정렬
   type Entry = { key: string; priority?: string; done: boolean; node: React.ReactNode }
   const entries: Entry[] = [
-    ...payments.filter(x => inTaskRange({ due: x.date, status: x.payment.paid ? '완료' : '미확인' }, r, today)).map(row => ({
+    ...payments.filter(x => inTaskRange({ due: x.date, status: x.payment.paid ? '완료' : '미확인' }, range, today)).map(row => ({
       key: row.date || '9999', done: row.payment.paid,
       node: <PaymentLine compact key={row.key} row={row} update={update} onOpen={() => setPayment(row)} />,
     })),
-    ...list.filter((t) => inTaskRange(t, r, today)).map((t) => ({ key: scheduleKey(t), priority: t.priority, done: t.status === '완료', node: (
+    ...list.filter((t) => inTaskRange(t, range, today)).map((t) => ({ key: scheduleKey(t), priority: t.priority, done: t.status === '완료', node: (
       <TaskRow key={t.id} task={t} checked={t.status === '완료'} onCheck={(v) => toggle(t, v)} onOpen={() => setOpenTaskId(t.id)}
         schedule={scheduleText(t, today)} late={isLate(t, today)} />
     ) })),
-    ...(groups.filter((g) => inTaskRange({ due: g.date }, r, today)).map((g) => ({ key: g.date || '9999', done: groupDone(g), node: (
+    ...(groups.filter((g) => inTaskRange({ due: g.date }, range, today)).map((g) => ({ key: g.date || '9999', done: groupDone(g), node: (
       <GroupRow key={`g-${g.id}`} g={g} schedule={g.date ? scheduleText({ due: g.date, month: '' }, today) : ''} onOpen={() => setOpenGroup(g.id)} />
     ) }))),
   ]
-  const sorted = showFilter ? sort : 'date'
-  const shown = [...sortEntries(entries.filter((e) => !e.done), sorted), ...sortEntries(entries.filter((e) => e.done), sorted)]
+  const shown = [...sortEntries(entries.filter((e) => !e.done), sort), ...sortEntries(entries.filter((e) => e.done), sort)]
   // 시트는 늘 지금 데이터로(시트에서 우선순위를 바꾸면 뱃지가 바로 바뀌게)
   const openTask = openTaskId ? data.tasks.find((t) => t.id === openTaskId) ?? null : null
 
@@ -181,11 +179,19 @@ export function TaskList({ data, update, toast, area, filter, homeTopic, groups 
           </DropdownMenu>
         ) : <Button variant="outline" size="sm" onClick={() => setAdding(true)}><Plus className="size-4" />추가</Button>}
       </SectionHead>
-      {showFilter && <TaskToolbar range={range} onRange={setRange} sort={sort} onSort={setSort} today={today} />}
+      <div className="my-1 flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        {topicFilter}
+        <TaskToolbar range={range} onRange={setRange} sort={sort} onSort={setSort} today={today} />
+      </div>
       <ul className="divide-y" data-task-list="">
         {shown.map((e) => e.node)}
         {totalCount === 0 && <li className="py-3 text-[15px] text-muted-foreground">아직 없어요</li>}
-        {totalCount > 0 && shown.length === 0 && <li className="py-3 text-[15px] text-muted-foreground">이 기간에 할 일이 없어요</li>}
+        {totalCount > 0 && shown.length === 0 && (
+          <li className="flex flex-wrap items-center gap-x-3 py-3 text-[15px] text-muted-foreground">
+            {range.kind === 'range' && range.preset === 'month' ? '이번 달에 할 일이 없어요' : '이 기간에 할 일이 없어요'}
+            <Button variant="link" size="sm" className="px-0" onClick={() => setRange({ kind: 'all' })}>모든 기간 보기</Button>
+          </li>
+        )}
       </ul>
 
       {adding && <AddTaskSheet data={data} update={update} toast={toast} category={area ? AREA_TASK_CATEGORY[area] : MONEY_TASK_CATEGORY} homeTopic={homeTopic} month={tm} onClose={() => setAdding(false)} />}
