@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { BudgetEditors } from './BudgetReview'
 import { Callout } from '../components/common'
 import { DetailList, EntitySheet, ListRow, PanelSheet } from '../components/EntitySheet'
-import { IntInput, MoneyInput, SelectBox, TextInput } from '../components/form'
+import { MemoInput, IntInput, MoneyInput, SelectBox, TextInput } from '../components/form'
 import { ItemSheet } from '../components/ItemSheet'
 import { StatusPill, statusText } from '../components/status'
 import { STATUSES } from '../lib/defaults'
@@ -136,7 +136,7 @@ export function Wedding({ data, update, toast, openSeed, tab, setTab, tool, clea
                 <MoneyInput label="금액" value={d.amount as Num} onChange={(v) => set((x) => ({ ...x, amount: v }))} onValidity={valid('a')} />
               </div>
               <SelectBox label="상태" value={d.status} onChange={(v) => set((x) => ({ ...x, status: v }))} options={STATUSES.map((v) => ({ value: v, label: statusText(v) }))} />
-              <TextInput label="메모" max={100} value={d.notes} onChange={(v) => set((x) => ({ ...x, notes: v }))} />
+              <MemoInput max={100} value={d.notes} onChange={(v) => set((x) => ({ ...x, notes: v }))} />
             </>
           }}
           onSave={(d) => {

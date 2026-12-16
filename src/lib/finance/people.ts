@@ -4,7 +4,7 @@ import type { BudgetItem, FinanceData, Payer, PlannerData } from '../types'
 import { homeItem, homePlan } from '../home'
 import { expenseBudget, itemAmounts } from './budget'
 import { cashFlow, type CashFlowResult } from './cashflow'
-import { giftSummary, personTarget, savingMonths } from './funds'
+import { giftSummary, personTarget, remainingSavingMonths, savingMonths, savingsSummary, type SavingsSummary } from './funds'
 import { cashOutflows, installmentSchedule, isInstallment, paymentDate } from './payments'
 
 /**
@@ -100,6 +100,7 @@ export interface MoneySummary {
   /** 더 모을 돈 (0 아래면 0) */
   more: Split
   moreTotal: number
+  savings: SavingsSummary
   monthsLeft: number
   /** 앞으로 매달 (약) */
   monthly: Split
@@ -177,7 +178,8 @@ export function moneySummary(d: Pick<PlannerData, 'budget' | 'finance' | 'homeFu
   const groomPct = Math.min(100, Math.max(0, f.groomSharePct ?? 50))
   const mg = Math.round((moreTotal * groomPct) / 100)
   const more = { groom: mg, bride: moreTotal - mg }
-  const ml = monthsLeft(tm, f.weddingDate)
+  const savings = savingsSummary(f, tm)
+  const ml = savings.rows.length ? remainingSavingMonths(savings, tm) : monthsLeft(tm, f.weddingDate)
 
   const flow = cashFlow(d.budget, financeForFlow(d, tm), tm)
   let shortage: MoneySummary['shortage'] = null
@@ -192,7 +194,7 @@ export function moneySummary(d: Pick<PlannerData, 'budget' | 'finance' | 'homeFu
   return {
     need, houseNeed: house ? itemAmounts(house).effective : 0, houseCollected: total(homeCash) + houseSpent,
     spent, future, cash, homeCash, collected, gift: g.remainingExpected, giftExpected: g.expected,
-    more, moreTotal, monthsLeft: ml, monthly: { groom: perMonth(more.groom, ml), bride: perMonth(more.bride, ml) }, groomPct, shortage, flow, startCash: start,
+    more, moreTotal, savings, monthsLeft: ml, monthly: { groom: perMonth(more.groom, ml), bride: perMonth(more.bride, ml) }, groomPct, shortage, flow, startCash: start,
   }
 }
 

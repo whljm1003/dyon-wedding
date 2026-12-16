@@ -288,9 +288,10 @@ for (const w of WIDTHS) {
     await closeAll()
   }
   if (await page.locator('[data-chip=month]').count()) {
-    if (await page.locator('[data-chip=month]').getAttribute('aria-pressed') !== 'true') {
-      report.push({ width: w, where: '이번 달', type: '기본 선택 안 됨', detail: await rangeLabel() }); total++
+    if (await page.locator('[data-chip=month]').getAttribute('aria-pressed') !== 'false' || (await rangeLabel()) !== '기간') {
+      report.push({ width: w, where: '할 일', type: '기본 기간이 전체가 아님', detail: await rangeLabel() }); total++
     }
+    await clickFirst('[data-chip=month]')
     const lab = await rangeLabel(), b2 = await barOf()
     if (!/~/.test(lab)) { report.push({ width: w, where: '이번 달', type: '기간 글씨', detail: lab }); total++ }
     if (badBar(b2)) { report.push({ width: w, where: '이번 달 켬', type: '도구 줄 모양', detail: JSON.stringify(b2) }); total++ }
@@ -370,7 +371,7 @@ for (const w of WIDTHS) {
       if (await clickFirst('[role=dialog] button:text-is("수정")')) {
         await check('비용 항목 편집', 'sheet')
         const money = page.locator('[role=dialog] input.num[inputmode=text]').last()
-        if (await money.count()) { await money.focus(); await page.waitForTimeout(300); await check('금액 칸 단위 버튼', 'sheet') }
+        if (await money.count()) { await money.focus(); await page.waitForTimeout(300); await check('금액 칸 입력 안내', 'sheet') }
         await escClean('비용 항목 편집 닫기')
       }
     }

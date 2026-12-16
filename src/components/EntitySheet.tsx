@@ -231,7 +231,7 @@ export function DetailList({ rows, className }: { rows: [ReactNode, ReactNode, s
       {rows.map(([k, v, cls], i) => (
         <div key={i} className="flex items-start justify-between gap-4 px-4 py-3">
           <dt className="shrink-0 text-[15px] text-muted-foreground">{k}</dt>
-          <dd className={cn('tnum min-w-0 text-right text-[15px] font-semibold break-words', cls)}>{v === '' || v == null ? <span className="font-normal text-muted-foreground">—</span> : v}</dd>
+          <dd className={cn('tnum min-w-0 text-right text-[15px] font-semibold break-words whitespace-pre-line', cls)}>{v === '' || v == null ? <span className="font-normal text-muted-foreground">—</span> : v}</dd>
         </div>
       ))}
     </dl>

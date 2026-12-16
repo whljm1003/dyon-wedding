@@ -2,7 +2,7 @@ import { Check, ExternalLink } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { DetailList, EntitySheet, ListRow } from '../components/EntitySheet'
-import { DateInput, MoneyInput, SelectBox, TextInput } from '../components/form'
+import { MemoInput, DateInput, MoneyInput, SelectBox, TextInput } from '../components/form'
 import { Pill } from '../components/status'
 import { formatKoDate } from '../lib/dates'
 import { itemAmounts } from '../lib/finance/budget'
@@ -89,7 +89,7 @@ export function Vendors({ data, update, toast, openItem }: ViewProps & { openIte
                     return (
                       <ListRow key={i.id} title={i.name}
                         onOpen={() => { setOpen(null); openItem(i.id) }}
-                        meta={<span>{a.remaining === 0 && a.paid > 0 ? '결제 끝' : a.paid > 0 ? `쓴 돈 ${fmtWon(a.paid)} · 남은 ${fmtWon(a.remaining)}` : '아직 안 냈어요'}</span>}
+                        meta={<span>{a.remaining === 0 && a.paid > 0 ? '결제 완료' : a.paid > 0 ? `쓴 돈 ${fmtWon(a.paid)} · 남은 ${fmtWon(a.remaining)}` : '미결제'}</span>}
                         right={<b>{fmtWon(a.base)}</b>} />
                     )
                   })}
@@ -111,7 +111,7 @@ export function Vendors({ data, update, toast, openItem }: ViewProps & { openIte
                 <DateInput label="지급일" value={d.due} onChange={(v) => set((x) => ({ ...x, due: v }))} />
               </div>
               <TextInput label="연락처·링크" max={200} value={d.contact} onChange={(v) => set((x) => ({ ...x, contact: v }))} />
-              <TextInput label="메모" max={200} value={d.notes} onChange={(v) => set((x) => ({ ...x, notes: v }))} />
+              <MemoInput value={d.notes} onChange={(v) => set((x) => ({ ...x, notes: v }))} />
             </>
           )}
           onSave={(d) => {
@@ -128,9 +128,9 @@ export function Vendors({ data, update, toast, openItem }: ViewProps & { openIte
   )
 }
 
-/** 업체 상태 쉬운 말: 연결 항목에 계약 금액이 있거나 계약 완료면 '계약함', 다 냈으면 '다 냄', 그 밖은 '알아보는 중' (저장 값은 그대로) */
+/** 업체 상태 쉬운 말: 연결 항목에 계약 금액이 있거나 계약 완료면 '계약함', 다 냈으면 '결제 완료', 그 밖은 '알아보는 중' (저장 값은 그대로) */
 export function vendorState(v: Vendor, items: BudgetItem[]): string {
-  if (items.length && items.every((i) => { const a = itemAmounts(i); return a.base > 0 && a.paid >= a.base })) return '다 냄'
+  if (items.length && items.every((i) => { const a = itemAmounts(i); return a.base > 0 && a.paid >= a.base })) return '결제 완료'
   if (items.some((i) => !isBlank(i.contract)) || /계약/.test(v.status)) return '계약함'
   return '알아보는 중'
 }

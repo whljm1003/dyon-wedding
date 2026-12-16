@@ -5,7 +5,7 @@ import { fmtWon, isBlank, won } from '../lib/money'
 import { checkText } from '../lib/validate'
 import type { PlannerData, TripCandidate, WonOrBlank } from '../lib/types'
 import { EntitySheet } from './EntitySheet'
-import { MoneyInput, TextInput } from './form'
+import { MemoInput, MoneyInput, TextInput } from './form'
 
 export const blankCandidate = (): TripCandidate => ({ id: '', name: '', notes: '', cost: '', pros: '' })
 const TRIP_CAT = 'c-trip'
@@ -53,7 +53,7 @@ export function CandidateSheet({ cand, onClose, update, isChosen }: {
       edit={(d, set, valid) => <>
         <TextInput label="여행지 이름" required max={40} placeholder="예: 발리, 하와이, 스위스" value={d.name} onChange={(v) => set((x) => ({ ...x, name: v }))} />
         <MoneyInput label="예상 금액" value={d.cost as WonOrBlank} onChange={(v) => set((x) => ({ ...x, cost: v }))} onValidity={valid('cost')} />
-        <TextInput label="메모" max={200} placeholder="예: 직항, 9월 날씨 좋음" value={d.notes} onChange={(v) => set((x) => ({ ...x, notes: v }))} />
+        <MemoInput placeholder="예: 직항, 9월 날씨 좋음" value={d.notes} onChange={(v) => set((x) => ({ ...x, notes: v }))} />
       </>}
       onSave={(d) => {
         const clean = { ...d, name: checkText(d.name, { max: 40 }).value, notes: d.notes.trim() }

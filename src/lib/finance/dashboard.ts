@@ -3,7 +3,7 @@ import { isBlank, won } from '../money'
 import type { BudgetData, FinanceData } from '../types'
 import { budgetTotals, type BudgetTotals } from './budget'
 import { cashFlow, type CashFlowResult } from './cashflow'
-import { giftSummary, savingsSummary, type GiftSummary, type SavingsSummary } from './funds'
+import { giftSummary, remainingSavingMonths, savingsSummary, type GiftSummary, type SavingsSummary } from './funds'
 import { cashOutflows, remainingInstallments, totalPaid } from './payments'
 
 /**
@@ -69,6 +69,6 @@ export function expenseReview(budget: BudgetData) {
 }
 
 export function extraSaving(savings: SavingsSummary, month: string, shortfall: number) {
-  const months = savings.rows.filter(r => r.month >= month && r.people.some(p => isBlank(p.actual))).length
+  const months = remainingSavingMonths(savings, month)
   return months ? Math.ceil(shortfall / months) : null
 }

@@ -74,7 +74,7 @@ describe('돈 용어 세 개: 총 필요한 돈 · 모은 돈 · 더 모을 돈'
     const d = doc(); d.budget.items.push(item('big', { target: 10_000_000 })); d.finance.groomSharePct = 60
     const s = moneySummary(d, T)
     expect(s.more.groom).toBe(Math.round(s.moreTotal * 0.6))
-    expect(s.monthsLeft).toBe(6) // 2030-04 ~ 2030-09
+    expect(s.monthsLeft).toBe(6) // 2030-03 ~ 2030-08
     expect(s.monthly.groom).toBe(perMonth(s.more.groom, 6))
     expect(perMonth(1_000_001, 3)).toBe(334_000)
   })
@@ -147,4 +147,16 @@ describe('신혼집 자기부담금', () => {
     expect(total(after.collected)).toBe(total(before.collected))
     expect(after.moreTotal).toBe(before.moreTotal)
   })
+})
+
+it('예식 후까지 이어지는 저축 계획은 마지막 달까지 계산하고 이미 저축한 달은 뺀다', () => {
+  const d = doc()
+  Object.assign(d.finance, { savingStart: '2030-02', savingMonths: 10, savings: [] })
+  const s = moneySummary(d, '2030-01-31')
+  expect(s.monthsLeft).toBe(10)
+  expect(s.savings.rows[9].month).toBe('2030-11')
+  expect(moneySummary(d, '2030-10-11').monthsLeft).toBe(2)
+  d.finance.savings = d.finance.people.map(p => ({ month: '2030-10', personId: p.id, actual: 100, target: '' }))
+  expect(moneySummary(d, '2030-10-11').monthsLeft).toBe(1)
+  expect(moneySummary(d, '2030-12-01').monthsLeft).toBe(0)
 })

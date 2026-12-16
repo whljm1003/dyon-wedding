@@ -5,8 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
 import { EntitySheet } from '../components/EntitySheet'
-import { MoneyInput, TextInput } from '../components/form'
-import { savingsSummary } from '../lib/finance/funds'
+import { MemoInput, MoneyInput } from '../components/form'
 import { remainingDebt, expenseReview, extraSaving } from '../lib/finance/dashboard'
 import { total, type MoneySummary } from '../lib/finance/people'
 import { fmtWon, isBlank } from '../lib/money'
@@ -35,7 +34,7 @@ export function BudgetEditors({ data, update, toast, openCat, setOpenCat, editTa
                 <Button key={l as string} type="button" variant="outline" size="sm" onClick={() => set((x) => ({ ...x, adjusted: v as Num }))}>{l} {fmtWon(v as Num)}</Button>
               ))}
             </div>
-            <TextInput label="메모" max={200} value={d.notes} onChange={(v) => set((x) => ({ ...x, notes: v }))} />
+            <MemoInput value={d.notes} onChange={(v) => set((x) => ({ ...x, notes: v }))} />
           </>}
           onSave={(d) => { update((x) => { const c = x.budget.categories.find((k) => k.id === d.id); if (c) { c.adjusted = d.adjusted; c.notes = d.notes } }); toast('저장했어요') }} />
       )}
@@ -92,7 +91,7 @@ export function BudgetReview({ data, update, toast, s, openFlow }: ViewProps & S
   const t = expenseReview(data.budget)
   const today = todayStr()
   const month = monthOf(today)
-  const savings = savingsSummary(data.finance, month)
+  const savings = s.savings
   const extra = extraSaving(savings, month, s.flow.finalShortfall)
   const debt = remainingDebt(data.budget, data.finance, today)
   const available = s.flow.ownFunds + s.flow.creditLimit

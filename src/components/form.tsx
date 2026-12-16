@@ -24,7 +24,7 @@ export function FieldMessage({ id, error, warning, hint }: { id?: string; error?
 }
 
 /**
- * 포인터를 누른 채 칸을 벗어나면(예: 저장 버튼 mousedown) 칸 아래 단위 버튼·도움말을 바로 없애지 않는다.
+ * 포인터를 누른 채 칸을 벗어나면(예: 저장 버튼 mousedown) 칸 아래 도움말을 바로 없애지 않는다.
  * 바로 없애면 모달 높이가 줄어 버튼이 움직이고, 손을 뗄 때 클릭이 빗나간다. 손을 뗀 뒤(click 이후)에 정리한다.
  */
 let pointerIsDown = false
@@ -46,8 +46,7 @@ function useDraft<T>(value: T, format: (v: T) => string) {
 
 /**
  * 금액 입력: 입력 중 쉼표, "1500만"·"2억 5천만" 단위 입력, 칸 아래 "1,500만 원" 표시.
- * 휴대폰에서도 한글 단위를 칠 수 있게 일반 키보드(inputMode=text)를 쓰고,
- * 칸을 누르고 있는 동안 아래에 '+천·+만·+억' 단위 버튼을 보여 숫자만 친 뒤 단위를 붙일 수 있게 한다.
+ * 휴대폰에서도 한글 단위를 입력할 수 있게 일반 키보드(inputMode=text)를 쓴다.
  * 형식이 틀리면 저장하지 않고 빨간 안내만 띄운다(기존 값 유지). 한글 조합 중에는 검사를 미룬다.
  */
 export function MoneyInput({ value, onChange, onValidity, label, placeholder = '금액 입력', className, inputClassName, compact, hint, warning: extWarning, ariaLabel, required, id: idProp, autoSelect }: {
@@ -79,7 +78,6 @@ export function MoneyInput({ value, onChange, onValidity, label, placeholder = '
     const t = window.setTimeout(() => { inputRef.current?.focus(); inputRef.current?.select() }, 60)
     return () => window.clearTimeout(t)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  const [focused, setFocused] = useState(false)
   const [check, setCheck] = useState<ReturnType<typeof checkMoney>>({ value })
   const okRef = useRef(true)
   const report = (ok: boolean) => { if (okRef.current !== ok) { okRef.current = ok; onValidity?.(ok) } }
@@ -99,9 +97,6 @@ export function MoneyInput({ value, onChange, onValidity, label, placeholder = '
     const digits = text.replace(/,/g, '')
     return digits.length > 3 ? commas(Number(digits)) : digits
   }
-  // 단위 버튼: 숫자로 끝날 때만 그 뒤에 단위를 붙인다 ("1500" → "1500만")
-  const canUnit = /\d$/.test(shown)
-  const addUnit = (u: string) => { if (canUnit && !composing.current) handle(shown + u) }
   // 입력 중이 아니면 저장된 값 기준으로 다시 판단 (기존 값이 커도 지우지 않고 경고만)
   const live = draft === null ? checkMoney(isBlank(value) ? '' : String(value)) : check
   const error = draft === null ? undefined : live.error
@@ -124,25 +119,14 @@ export function MoneyInput({ value, onChange, onValidity, label, placeholder = '
           placeholder={placeholder}
           value={shown}
           className={cn('num pr-8 text-right font-semibold', inputClassName)}
-          onFocus={() => { setFocused(true); setDraft(isBlank(value) ? '' : commas(Number(value))) }}
+          onFocus={() => { setDraft(isBlank(value) ? '' : commas(Number(value))) }}
           onCompositionStart={() => { composing.current = true }}
           onCompositionEnd={(e) => { composing.current = false; handle(e.currentTarget.value) }}
           onChange={(e) => handle(withCommas(e.target.value))}
-          onBlur={() => { const keep = !!error; afterPointer(() => { setFocused(false); if (!keep) setDraft(null) }) }}
+          onBlur={() => { const keep = !!error; afterPointer(() => { if (!keep) setDraft(null) }) }}
         />
         <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-sm text-muted-foreground">원</span>
       </div>
-      {focused && (
-        // 누를 때 입력칸 포커스를 뺏지 않도록 pointer/mouse down 기본 동작을 막는다 (키보드가 내려가지 않게)
-        <div className="mt-2 ml-auto grid w-full max-w-60 grid-cols-3 gap-1.5" role="group" aria-label="단위 붙이기">
-          {['천', '만', '억'].map((u) => (
-            <Button key={u} type="button" variant="outline" size="sm" tabIndex={-1} disabled={!canUnit}
-              className="h-9 min-w-0 rounded-full px-1 text-[15px] font-semibold"
-              onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()}
-              onClick={() => addUnit(u)}>+{u}</Button>
-          ))}
-        </div>
-      )}
       {compact ? <FieldMessage id={`${id}-msg`} error={error} warning={warning} />
         : <FieldMessage id={`${id}-msg`} error={error} warning={warning} hint={readable ?? hint ?? (draft !== null && !shown ? MONEY_HELP : undefined)} />}
     </div>
@@ -406,6 +390,21 @@ export function TextInput({ value, onChange, label, required, max = 60, placehol
         onChange={(e) => onChange(e.target.value)}
         onBlur={(e) => { setTouched(true); const v = checkText(e.target.value, { max }).value; if (v !== e.target.value) onChange(v) }} />
       {touched && <FieldMessage error={c.error} />}
+    </div>
+  )
+}
+
+/** 메모는 입력한 문단과 줄바꿈을 유지한다. */
+export function MemoInput({ label = '메모', value, onChange, max = 200, placeholder }: {
+  label?: string; value: string; onChange: (value: string) => void; max?: number; placeholder?: string
+}) {
+  const id = useId()
+  return (
+    <div className="min-w-0">
+      <Label htmlFor={id} className="mb-2 text-sm font-semibold text-foreground/80">{label}</Label>
+      <textarea id={id} rows={4} maxLength={max} placeholder={placeholder} value={value ?? ''}
+        onChange={e => onChange(e.target.value)}
+        className="block min-h-28 w-full resize-y rounded-md border border-input bg-card px-3 py-2.5 text-base leading-6 outline-none placeholder:text-muted-foreground/80 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/30" />
     </div>
   )
 }

@@ -78,7 +78,7 @@ export function Honeymoon({ data, update, toast, tab, setTab }: ViewProps & { ta
                 <li key={c.id} className="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1 py-2">
                   <button type="button" onClick={() => setCand(c)} className="group/c min-w-0 flex-1 text-left">
                     <span className="flex flex-wrap items-center gap-2"><span className="text-[15px] font-semibold group-hover/c:text-primary">{c.name}</span>{on && <Pill tone="success" icon={CheckCircle2}>정했어요</Pill>}</span>
-                    {(!isBlank(c.cost) || c.notes) && <span className="block text-[13px] text-muted-foreground">{!isBlank(c.cost) && <>예상 <span className="num">{fmtWon(c.cost)}</span></>}{!isBlank(c.cost) && c.notes && ' · '}{c.notes}</span>}
+                    {(!isBlank(c.cost) || c.notes) && <span className="block text-[13px] text-muted-foreground">{!isBlank(c.cost) && <>예상 <span className="num">{fmtWon(c.cost)}</span></>}{!isBlank(c.cost) && c.notes && ' · '}<span className="whitespace-pre-line [overflow-wrap:anywhere]">{c.notes}</span></span>}
                   </button>
                   {on
                     ? <Button variant="ghost" size="sm" onClick={() => chooseTrip(update, data, null)}>취소</Button>

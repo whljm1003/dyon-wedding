@@ -43,6 +43,11 @@ export interface SavingsSummary {
   missingMonths: string[]
 }
 
+/** 이번 달 이후 한 사람이라도 실적을 입력하지 않은 저축 예정월 */
+export function remainingSavingMonths(savings: SavingsSummary, month: string) {
+  return savings.rows.filter(r => r.month >= month && r.people.some(p => isBlank(p.actual))).length
+}
+
 export function savingsSummary(f: FinanceData, todayMonth: string): SavingsSummary {
   const rows: SavingRow[] = savingMonths(f).map((month) => {
     const people = f.people.map((p) => {

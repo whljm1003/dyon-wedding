@@ -17,7 +17,7 @@ import type { BudgetCategory, BudgetItem, Payment, PaymentKind, PaymentMethod, P
 import { Callout, setPaymentPaid } from './common'
 import { PayerPicker } from './PayerPicker'
 import { DetailList, EntitySheet, ShowErrorsContext } from './EntitySheet'
-import { DateInput, IntInput, MoneyInput, MonthSelect, SelectBox, TextInput } from './form'
+import { MemoInput, DateInput, IntInput, MoneyInput, MonthSelect, SelectBox, TextInput } from './form'
 import { Pill } from './status'
 
 const KINDS: PaymentKind[] = ['계약금', '중도금', '잔금', '기타']
@@ -78,8 +78,8 @@ export function ItemSheet({ item, isNew, categories, vendors, update, onSave, on
       open onOpenChange={(o) => !o && onClose()} value={item} startInEdit={isNew}
       title={isNew ? '비용 항목 추가' : item.name}
       badges={isNew ? undefined : <>
-        {/* 쉬운 말 상태: 다 냄 / 계약함 / 알아보는 중 (저장된 상태 값은 그대로) */}
-        {a.base > 0 && a.paid >= a.base ? <Pill tone="success">다 냄</Pill> : !isBlank(item.contract) || item.confirmed ? <Pill tone="success">계약함</Pill> : <Pill tone="neutral">알아보는 중</Pill>}
+        {/* 쉬운 말 상태: 결제 완료 / 계약함 / 알아보는 중 (저장된 상태 값은 그대로) */}
+        {a.base > 0 && a.paid >= a.base ? <Pill tone="success">결제 완료</Pill> : !isBlank(item.contract) || item.confirmed ? <Pill tone="success">계약함</Pill> : <Pill tone="neutral">알아보는 중</Pill>}
         {item.undecided && <Pill tone="neutral">할지 미정</Pill>}
         {item.coveredByVenue && <Pill tone="neutral">예식장 계약에 포함</Pill>}
         {check && <Pill tone="warning" icon={AlertCircle}>확인 필요</Pill>}
@@ -124,7 +124,7 @@ export function ItemSheet({ item, isNew, categories, vendors, update, onSave, on
                         <span className="font-semibold group-hover/pay:text-primary">{p.label || (p.kind === '기타' ? '일반 결제' : p.kind)}{isInstallment(p) && <span className="ml-1 text-sm font-normal text-muted-foreground">· {p.months}개월 할부</span>}</span>
                         {p.needsCheck ? <Pill tone="warning">확인 필요</Pill> : !p.paid && p.dueDate && p.dueDate < today ? <Pill tone="danger">기한 지남</Pill> : null}
                       </span>
-                      <span className="mt-0.5 block text-sm text-muted-foreground">{date ? `${p.paid ? '낸 날' : '낼 날'} ${formatKoDate(date)}` : '날짜 미정 (결혼식 날로 가정)'}{p.paidBy && p.paidBy !== 'both' ? ` · ${p.paidBy === 'groom' ? '신랑' : '신부'}` : ' · 같이'}{p.method && ` · ${p.method}`}{p.paid && isInstallment(p) ? ` · 남은 할부 ${fmtWon(prog.left)}` : ''}</span>
+                      <span className="mt-0.5 block text-sm text-muted-foreground">{date ? `${p.paid ? '결제일' : '결제 예정일'} ${formatKoDate(date)}` : '날짜 미정 (결혼식 날로 가정)'}{p.paidBy && p.paidBy !== 'both' ? ` · ${p.paidBy === 'groom' ? '신랑' : '신부'}` : ' · 같이'}{p.method && ` · ${p.method}`}{p.paid && isInstallment(p) ? ` · 남은 할부 ${fmtWon(prog.left)}` : ''}</span>
                     </button>
                     <b className="num shrink-0">{fmtWon(p.amount)}</b>
                     <PaidButton paid={p.paid} onToggle={() => setPaymentPaid(update, item.id, p.id, !p.paid, `${item.name} ${p.kind}`, today)} />
@@ -198,7 +198,7 @@ function ItemEditForm({ x, setX, valid, categories, vendors, update }: {
       <div className="grid gap-4 sm:grid-cols-2">
         <SelectBox label="업체 연결" value={x.vendorId} onChange={(v) => (v === NEW_VENDOR ? setNewVendor(true) : set('vendorId', v))}
           options={[{ value: '', label: '연결 안 함' }, ...vendors.map((v) => ({ value: v.id, label: `${v.category} · ${v.name}` })), { value: NEW_VENDOR, label: '+ 새 업체 추가' }]} />
-        <TextInput label="메모" value={x.notes} max={200} onChange={(v) => set('notes', v)} />
+        <MemoInput value={x.notes} onChange={(v) => set('notes', v)} />
       </div>
 
       <div className="mt-2 flex items-center justify-between gap-2 border-t pt-4">
@@ -261,7 +261,7 @@ export function PaymentFields({ p, setPay, iss, valid, showKind, autoSelectAmoun
       <TextInput label="결제명 (선택)" placeholder={labelPlaceholder ?? "예: 예약금, 추가 비용"} value={p.label ?? ''} max={60} onChange={v => setPay({ label: v })} />
       {/* 라벨이 바뀌지 않는 두 칸 선택 (체크박스는 라벨이 상태에 따라 바뀌어 반대로 누르기 쉬웠다) */}
       <div role="radiogroup" aria-label="결제 여부" className="grid grid-cols-2 gap-1 rounded-md border bg-muted/60 p-1">
-        {([[false, '아직 안 냈어요'], [true, '냈어요']] as const).map(([v, l]) => (
+        {([[false, '미결제'], [true, '결제 완료']] as const).map(([v, l]) => (
           <button key={l} type="button" role="radio" aria-checked={p.paid === v}
             onClick={() => p.paid !== v && setPay({ paid: v, paidDate: v ? p.paidDate || today : '', needsCheck: false })}
             className={cn('flex h-10 items-center justify-center gap-1.5 rounded-[8px] text-[15px] font-semibold transition-colors duration-150',
@@ -270,7 +270,7 @@ export function PaymentFields({ p, setPay, iss, valid, showKind, autoSelectAmoun
           </button>
         ))}
       </div>
-      <PayerPicker label={p.paid ? '낸 사람' : '낼 사람'} value={p.paidBy} onChange={(v) => setPay({ paidBy: v })} />
+      <PayerPicker label="결제자" value={p.paidBy} onChange={(v) => setPay({ paidBy: v })} />
               <div className="grid gap-4 sm:grid-cols-2">
                 {linked ? <p className="text-sm">전세 자기부담금 {fmtWon(p.amount)} · 금액은 전세 정보에서 수정해 주세요.</p> : <MoneyInput label="금액 (총액)" value={p.amount} onChange={(v) => setPay({ amount: v })} onValidity={valid(`${p.id}-amount`)} warning={amountWarning} autoSelect={autoSelectAmount} />}
                 <DateInput label="결제 기한" value={p.dueDate} onChange={(v) => setPay({ dueDate: v })} warning={iss.dueDate?.warning} />
@@ -288,7 +288,7 @@ export function PaymentFields({ p, setPay, iss, valid, showKind, autoSelectAmoun
                   </div>
                 </>}
               </div>
-              <TextInput label="결제 메모" value={p.notes} max={200} onChange={v => setPay({ notes: v })} />
+              <MemoInput label="결제 메모" value={p.notes} max={200} onChange={v => setPay({ notes: v })} />
               {inst && sch.length > 0 && (
                 <div className="rounded-lg bg-info-soft px-3 py-2 text-[15px] text-info">
                   월 <b className="num">{fmtWon(sch[1]?.amount ?? sch[0].amount)}</b> × {p.months}개월 · {formatKoMonth(first)}부터
@@ -330,12 +330,12 @@ export function UndatedPaymentRow({ name, kind, area, amount, onAddDate }: { nam
   )
 }
 
-/** 결제 행의 '냈어요' 빠른 표시 (누를 때마다 냄 ↔ 안 냄) */
+/** 결제 행의 '결제 완료' 빠른 표시 (누를 때마결제 완료 ↔ 안 냄) */
 export function PaidButton({ paid, onToggle, className }: { paid: boolean; onToggle: () => void; className?: string }) {
   return (
     <Button type="button" size="sm" variant="outline" aria-pressed={paid} onClick={onToggle}
       className={cn('h-9 shrink-0', paid && 'border-success/40 bg-success-soft text-success hover:bg-success-soft', className)}>
-      {paid && <Check className="size-4" aria-hidden />}냈어요
+      {paid && <Check className="size-4" aria-hidden />}결제 완료
     </Button>
   )
 }

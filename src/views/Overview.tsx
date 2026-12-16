@@ -119,8 +119,8 @@ export function Overview({ data, update, toast, goView }: ViewProps & { goView: 
             <span className="flex items-center gap-1 text-[15px] font-semibold text-muted-foreground">더 모을 돈<MoreInfo s={s} /></span>
             <b className="num mb-2 text-[clamp(1.2rem,2.5cqw,1.5rem)] leading-tight tracking-tight text-primary">{fmtWon(s.moreTotal)}</b>
             {s.monthsLeft > 0 && s.moreTotal > 0 ? <>
-              <MoneyRow label="신랑 월 필요액" value={fmtWon(s.monthly.groom)} />
-              <MoneyRow label="신부 월 필요액" value={fmtWon(s.monthly.bride)} />
+              <MoneyRow label="신랑 월 필요액" value={`약 ${fmtWon(s.monthly.groom)}`} />
+              <MoneyRow label="신부 월 필요액" value={`약 ${fmtWon(s.monthly.bride)}`} />
               <MoneyRow label="남은 저축 기간" value={s.monthsLeft + '개월'} />
             </> : <>
               <MoneyRow label="신랑" value={fmtWon(s.more.groom)} />

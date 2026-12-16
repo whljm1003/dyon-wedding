@@ -8,7 +8,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import { EntitySheet } from './EntitySheet'
-import { DateInput, SelectBox, TextInput } from './form'
+import { MemoInput, DateInput, SelectBox, TextInput } from './form'
 import { ItemSheetById, PaymentFields } from './ItemSheet'
 import { blankPayment } from '../lib/budgetMigrate'
 import { paymentRows, type PaymentRow } from '../lib/paymentList'
@@ -18,7 +18,7 @@ import { TaskBadges } from './TaskBadges'
 import { CheckGroupSheet, GroupNameSheet, GroupRow } from './CheckGroups'
 import { TaskToolbar } from './TaskRangeFilter'
 export { PriorityBadge, ScheduleBadge, TaskBadges } from './TaskBadges'
-import { addAreaMoney, AREA_LABEL, AREA_TASK_CATEGORY, areaCategories, areaItems, areaSummary, areaTasks, homePaymentItems, homeTopicOfItem, homeTopicOfTask, itemArea, taskArea, HOME_TOPICS, HOME_TOPIC_LABEL, groupDone, inTaskRange, isLate, MONEY_TASK_CATEGORY, presetRange, scheduleKey, scheduleText as scheduleTextOf, sortEntries, sortTasks, type Area, type CheckGroupRow, type TaskRange, type TaskSort } from '../lib/areas'
+import { addAreaMoney, AREA_LABEL, AREA_TASK_CATEGORY, areaCategories, areaItems, areaSummary, areaTasks, homePaymentItems, homeTopicOfItem, homeTopicOfTask, itemArea, taskArea, HOME_TOPICS, HOME_TOPIC_LABEL, groupDone, inTaskRange, isLate, MONEY_TASK_CATEGORY, scheduleKey, scheduleText as scheduleTextOf, sortEntries, sortTasks, type Area, type CheckGroupRow, type TaskRange, type TaskSort } from '../lib/areas'
 import { formatKoDate } from '../lib/dates'
 import { itemAmounts } from '../lib/finance/budget'
 import { uid } from '../lib/format'
@@ -117,7 +117,7 @@ export function skipTask(update: ViewProps['update'], t: Task) {
 /**
  * 할 일 한 목록(오너 결정 2026-12-14): 안 끝난 것 일정순 → 끝난 것 맨 아래(취소선). 줄 오른쪽에 뱃지(우선순위·일정), 지난 일정인데 안 끝났으면 주황.
  * 체크리스트 묶음도 같은 목록의 한 줄(하위 체크가 있는 할 일): 날짜가 있으면 그 날짜 자리, 모르면 끝. 다 체크하면 끝난 쪽으로.
- * 탭을 열면 이번 달로 시작하고, 목록이 짧아도 기간을 해제할 수 있다.
+ * 탭을 열면 전체 기간으로 시작하고, 목록이 짧아도 기간을 선택할 수 있다.
  * area가 null이면 자금 할 일. filter로 신혼집 주제만 골라 볼 수 있다(추가할 때 그 주제로).
  */
 export function TaskList({ data, update, toast, area, filter, homeTopic, topicFilter, groups = [], title = '할 일' }: ViewProps & {
@@ -133,7 +133,7 @@ export function TaskList({ data, update, toast, area, filter, homeTopic, topicFi
   const [decide, setDecide] = useState<Task | null>(null)
   const [adding, setAdding] = useState(false)
   const [addingGroup, setAddingGroup] = useState(false)
-  const [range, setRange] = useState<TaskRange>(() => presetRange('month', today))
+  const [range, setRange] = useState<TaskRange>({ kind: 'all' })
   const [sort, setSort] = useState<TaskSort>('date')
   const list = sortTasks(areaTasks(data.tasks, area).filter((t) => !filter || filter(t)))
   const [payment, setPayment] = useState<PaymentRow | null>(null)
@@ -223,7 +223,7 @@ function AddTaskSheet({ update, toast, category, homeTopic, month, onClose }: Vi
           <SelectBox label="종류" value={d.kind} onChange={(v) => set((x) => ({ ...x, kind: v as TaskKind }))} options={['할 일', '정할 일']} />
           <SelectBox label="우선순위" value={d.priority} onChange={(v) => set((x) => ({ ...x, priority: v }))} options={['최우선', '높음', '보통']} />
         </div>
-        <TextInput label="메모" max={200} value={d.notes} onChange={(v) => set((x) => ({ ...x, notes: v }))} />
+        <MemoInput value={d.notes} onChange={(v) => set((x) => ({ ...x, notes: v }))} />
       </>}
       onSave={(d) => {
         const name = checkText(d.name, { max: 80 }).value
@@ -244,7 +244,7 @@ const CheckBadge = ({ children }: { children: React.ReactNode }) => (
   <span data-badge="needs-check" className="num inline-flex h-5 shrink-0 items-center rounded bg-warning-soft px-1.5 text-[12px] leading-none font-semibold text-warning">{children}</span>
 )
 
-/** 비용 한 줄: 항목 · 금액. 값이 있을 때만 보조 줄(결제일 · 낸 사람), 낸 것은 "다 냄"/"X원 냄" */
+/** 비용 한 줄: 항목 · 금액. 값이 있을 때만 보조 줄(결제일 · 낸 사람), 낸 것은 "결제 완료"/"X원 결제" */
 export function CostRow({ item: i, onOpen }: { item: BudgetItem; onOpen: () => void }) {
   const a = itemAmounts(i)
   const p = nextPay(i)
@@ -252,7 +252,7 @@ export function CostRow({ item: i, onOpen }: { item: BudgetItem; onOpen: () => v
   const allPaid = a.base > 0 && a.paid >= a.base
   const date = p ? (p.paid ? p.paidDate || p.dueDate : p.dueDate) : ''
   const late = p && !p.paid && p.dueDate && p.dueDate < today
-  const sub = [date && `${formatKoDate(date, { year: false, weekday: false })}${p?.paid ? ' 냄' : ''}`, p && p.paidBy && PAYER[p.paidBy]].filter(Boolean).join(' · ')
+  const sub = [date && `${formatKoDate(date, { year: false, weekday: false })}${p?.paid ? ' 결제' : ''}`, p && p.paidBy && PAYER[p.paidBy]].filter(Boolean).join(' · ')
   return (
     <li>
       <button type="button" onClick={onOpen} className={cn('group/m flex min-h-12 w-full items-center gap-3 py-2 text-left', a.excluded && 'opacity-60')}>
@@ -265,7 +265,7 @@ export function CostRow({ item: i, onOpen }: { item: BudgetItem; onOpen: () => v
         </span>
         <span className="grid shrink-0 justify-items-end">
           <b className="num text-[15px] font-semibold">{a.excluded ? '예식장 계약에 포함' : a.base ? fmtWon(a.base) : '—'}</b>
-          {allPaid ? <span className="text-[13px] font-semibold text-success">다 냄</span> : a.paid > 0 ? <span className="num text-[13px] text-success">{fmtWon(a.paid)} 냄</span> : null}
+          {allPaid ? <span className="text-[13px] font-semibold text-success">결제 완료</span> : a.paid > 0 ? <span className="num text-[13px] text-success">{fmtWon(a.paid)} 결제</span> : null}
         </span>
         <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
       </button>
@@ -337,7 +337,7 @@ export function AreaCost({ data, update, toast, area, items, homeTopic, onOpenIt
                   </span>
                   <span className="grid shrink-0 justify-items-end">
                     <span className="num text-[15px] font-semibold">{fmtWon(sum(list))}</span>
-                    {p > 0 && <span className="num text-[13px] text-muted-foreground">{fmtWon(p)} 냄</span>}
+                    {p > 0 && <span className="num text-[13px] text-muted-foreground">{fmtWon(p)} 결제</span>}
                   </span>
                   <ChevronDown className={cn('size-4 shrink-0 text-muted-foreground transition-transform duration-200', on && 'rotate-180')} aria-hidden />
                 </button>

@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Checkbox } from '@/components/ui/checkbox'
 import { cn } from '@/lib/utils'
 import { EntitySheet } from './EntitySheet'
-import { TextInput } from './form'
+import { MemoInput, TextInput } from './form'
 import { checkText } from '../lib/validate'
 
 export interface CheckRow { id: string; name: string; done: boolean; notes?: string }
@@ -40,7 +40,7 @@ export function Checklist({ items, onToggle, onSave, onDelete, onAdd, addLabel, 
             <button type="button" onClick={() => setOpen(x)} className="group/ck flex min-h-11 min-w-0 flex-1 items-center justify-between gap-2 text-left">
               <span className="min-w-0">
                 <span className={cn('block text-[15px] font-medium group-hover/ck:text-primary', x.done && 'text-muted-foreground line-through')}>{x.name}</span>
-                {x.notes && <span className="block text-[13px] text-muted-foreground">{x.notes}</span>}
+                {x.notes && <span className="block text-[13px] text-muted-foreground"><span className="whitespace-pre-line [overflow-wrap:anywhere]">{x.notes}</span></span>}
               </span>
             </button>
           </li>
@@ -61,7 +61,7 @@ export function Checklist({ items, onToggle, onSave, onDelete, onAdd, addLabel, 
           validate={(d) => [checkText(d.name, { required: true, max: 80, label: '항목' }).error].filter((e): e is string => !!e)}
           edit={(d, set) => <>
             <TextInput label="항목" required max={80} value={d.name} onChange={(v) => set((x) => ({ ...x, name: v }))} />
-            {withNotes && <TextInput label="메모" max={200} value={d.notes ?? ''} onChange={(v) => set((x) => ({ ...x, notes: v }))} />}
+            {withNotes && <MemoInput value={d.notes ?? ''} onChange={(v) => set((x) => ({ ...x, notes: v }))} />}
           </>}
           onSave={(d) => onSave({ ...d, name: checkText(d.name, { max: 80 }).value })}
           onDelete={() => onDelete(open.id)} deleteConfirm={`‘${open.name}’ 항목을 삭제해요.`} />

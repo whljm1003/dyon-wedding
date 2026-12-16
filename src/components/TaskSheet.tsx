@@ -7,7 +7,7 @@ import { MONTHS, monthLabel, STATUSES, TASK_CATEGORIES } from '../lib/defaults'
 import { checkText } from '../lib/validate'
 import type { PlannerData, Task } from '../lib/types'
 import { DetailList, EntitySheet } from './EntitySheet'
-import { DateInput, MonthSelect, SelectBox, TextInput } from './form'
+import { MemoInput, DateInput, MonthSelect, SelectBox, TextInput } from './form'
 import { Pill } from './status'
 import { PriorityBadge } from './TaskBadges'
 import { Button } from '@/components/ui/button'
@@ -61,7 +61,7 @@ export function TaskSheet({ task, open, onOpenChange, update, onCreate, onSkip }
       validate={(d) => [checkText(d.name, { required: true, max: 80, label: '할 일' }).error].filter((x): x is string => !!x)}
       edit={(d, set) => <TaskEditFields d={d} set={set} />}
       onSave={(d) => {
-        const clean = { ...d, name: checkText(d.name, { max: 80 }).value, notes: checkText(d.notes, { max: 200 }).value }
+        const clean = { ...d, name: checkText(d.name, { max: 80 }).value, notes: d.notes.trim() }
         if (isNew) onCreate?.(clean)
         else update((x) => { const i = x.tasks.findIndex((t) => t.id === d.id); if (i >= 0) x.tasks[i] = clean })
       }}
@@ -98,7 +98,7 @@ function TaskEditFields({ d, set }: { d: Task; set: (fn: (x: Task) => Task) => v
         <SelectBox label="상태" value={d.status} onChange={(v) => set((x) => ({ ...x, status: v }))} options={STATUSES} />
       </div>
       <DateInput label="일정 (날짜)" value={d.due} onChange={onDue} />
-      <TextInput label="메모" max={200} value={d.notes} onChange={(v) => set((x) => ({ ...x, notes: v }))} />
+      <MemoInput value={d.notes} onChange={(v) => set((x) => ({ ...x, notes: v }))} />
     </>
   )
 }

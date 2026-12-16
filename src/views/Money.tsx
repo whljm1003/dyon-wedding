@@ -14,7 +14,7 @@ import { expenseBudget } from '../lib/finance/budget'
 import { listPayments } from '../lib/finance/payments'
 import { moneySummary, saveActual, saveState, saveTarget, savingTableMonths, total, type SaveState, type Split } from '../lib/finance/people'
 import { fmtWon, isBlank, won } from '../lib/money'
-import { monthLabeler, monthOf, monthText, todayStr } from '../lib/months'
+import { monthLabeler, monthOf, monthSpan, monthText, todayStr } from '../lib/months'
 import { RANGES } from '../lib/validate'
 import type { FinanceData, Payer, WonOrBlank } from '../lib/types'
 import { TaskList } from '../components/AreaSections'
@@ -53,7 +53,7 @@ export function MoreInfo({ s }: { s: ReturnType<typeof moneySummary> }) {
         ))}
         <div className="flex justify-between gap-3 border-t pt-1.5"><span>= 더 모을 돈</span><b className="num">{fmtWon(s.moreTotal)}</b></div>
         <p className="text-[13px] text-muted-foreground">
-          {s.monthsLeft > 0 ? `다음 달부터 결혼식 전달까지 ${s.monthsLeft}달로 나눠 1,000원 단위로 올렸어요. 나누는 비율은 신랑 ${s.groomPct} : 신부 ${100 - s.groomPct}.` : '결혼식 달이 되어 남은 달이 없어요.'}
+          {s.monthsLeft > 0 ? `${s.savings.rows.length ? '남은 저축 기간' : '결혼식 전'} ${s.monthsLeft}개월로 나눠 1,000원 단위로 올렸어요. 나누는 비율은 신랑 ${s.groomPct} : 신부 ${100 - s.groomPct}.` : '남은 저축 기간이 없어요.'}
         </p>
       </div>
     </InfoTip>
@@ -109,13 +109,10 @@ export function Money({ data, update, toast, openFlow, tab = 'saving', setTab = 
   const actualSum = (pid: string) => months.reduce((t, m) => t + won(saveActual(f, pid, m) || 0), 0)
   const targetSum = (pid: string) => months.reduce((t, m) => t + saveTarget(f, pid, m), 0)
   const g = f.gift
-  // 저축 계획(오너가 정함)과 더 모을 돈을 나눈 매달 필요 금액이 다르면 한 줄 — 계획은 자동으로 바꾸지 않는다
-  const plans = (['groom', 'bride'] as const).map((pid) => ({ pid, plan: won(f.people.find((p) => p.id === pid)?.monthlyTarget), need: s.monthsLeft > 0 ? s.monthly[pid] : 0 }))
-  const planGap = s.monthsLeft > 0 && plans.some((x) => x.plan !== x.need)
-    ? (plans[0].plan === plans[1].plan && plans[0].need === plans[1].need
-      ? [{ who: '각자 ', plan: plans[0].plan, need: plans[0].need }]
-      : plans.map((x) => ({ who: x.pid === 'groom' ? '신랑 ' : '신부 ', plan: x.plan, need: x.need })))
-    : []
+  const plan = s.savings.rows
+  const first = plan[0]
+  const last = plan[plan.length - 1]
+  const uniform = first && plan.every(row => row.people.every(p => p.target === first.people[0]?.target))
 
   return (
     <>
@@ -142,7 +139,7 @@ export function Money({ data, update, toast, openFlow, tab = 'saving', setTab = 
             <span className="flex items-center gap-1 text-[15px] font-semibold text-muted-foreground">더 모을 돈<MoreInfo s={s} /></span>
             <b className="num text-[1.6rem] leading-tight font-bold tracking-tight text-primary">{fmtWon(s.moreTotal)}</b>
             {s.monthsLeft > 0 && s.moreTotal > 0
-              ? <span className="text-[13px] text-muted-foreground">매달 신랑 <span className="num">{fmtWon(s.monthly.groom)}</span> · 신부 <span className="num">{fmtWon(s.monthly.bride)}</span> ({s.monthsLeft}달)</span>
+              ? <span className="text-[13px] text-muted-foreground">월 필요액 · <span className="num">신랑 약 {fmtWon(s.monthly.groom)}</span> · <span className="num">신부 약 {fmtWon(s.monthly.bride)}</span> ({s.monthsLeft}개월)</span>
               : <SplitLine v={s.more} />}
           </div>
         </div>
@@ -191,11 +188,18 @@ export function Money({ data, update, toast, openFlow, tab = 'saving', setTab = 
           <h3 className="text-[17px] font-bold">매달 저축</h3>
           <Button variant="ghost" size="sm" className="px-2 text-primary" onClick={() => setEditPlan(true)}><Pencil className="size-4" />저축 계획 수정</Button>
         </div>
-        {planGap.length > 0 && (
-          <div className="grid gap-1 rounded-md bg-warning-soft px-3 py-2 text-sm font-medium text-warning">
-            {planGap.map((g) => (
-              <p key={g.who}>{g.who}계획 <span className="num">{fmtWon(g.plan)}</span> · 필요 <span className="num">{fmtWon(g.need)}</span> <span className="whitespace-nowrap">({g.need > g.plan ? `매달 ${fmtWon(g.need - g.plan)}씩 모자라요` : `계획이 매달 ${fmtWon(g.plan - g.need)} 더 많아요`})</span></p>
-            ))}
+        {first && last && (
+          <div className="grid gap-1 rounded-md bg-muted/50 px-3 py-2.5 text-sm break-keep">
+            <p className="flex flex-wrap items-baseline gap-x-2 font-semibold">
+              <span>{monthSpan(first.month, last.month)} 저축 목표</span>
+              <span className="num">{fmtWon(s.savings.plannedTotal)}</span>
+              {uniform && first.people.length > 0 && <span className="text-muted-foreground font-normal">각자 월 {fmtWon(first.people[0].target)}씩 {plan.length}개월</span>}
+            </p>
+            <p className="text-muted-foreground">계획대로 저축하고 예상 축의금을 받으면{' '}
+              {s.flow.finalShortfall > 0
+                ? <><b className="num text-foreground">총 {fmtWon(s.flow.finalShortfall)}</b>이 부족해요.</>
+                : '예상 비용을 모두 충당할 수 있어요.'}
+            </p>
           </div>
         )}
         {months.length === 0 ? <EmptyState title="저축 계획이 없어요">‘저축 계획 수정’에서 시작 달과 기간을 넣어 주세요.</EmptyState> : (
@@ -269,7 +273,7 @@ export function Money({ data, update, toast, openFlow, tab = 'saving', setTab = 
         </div>
         <SplitLine v={s.spent} />
         <div className="divide-y">
-          {paid.length === 0 && <EmptyState title="아직 쓴 돈이 없어요">비용에서 결제를 ‘냈어요’로 표시하면 여기에 쌓여요.</EmptyState>}
+          {paid.length === 0 && <EmptyState title="아직 쓴 돈이 없어요">비용에서 ‘결제 완료’로 표시한 내역이 여기에 보여요.</EmptyState>}
           {paid.map(({ item, payment, date }) => (
             <ListRow key={payment.id} onOpen={() => setOpenItem(item.id)} title={`${item.name} ${payment.kind}`}
               meta={<><span>{date ? formatKoDate(date) : '날짜 기록 없음'}</span><span>· {catName(item.categoryId)}</span><Pill tone={payment.paidBy === 'groom' ? 'info' : payment.paidBy === 'bride' ? 'primary' : 'neutral'}>{PAYER_LABEL[payment.paidBy ?? 'both']}</Pill></>}

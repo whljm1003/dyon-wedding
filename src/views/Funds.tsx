@@ -10,7 +10,7 @@ import { toast as sonner } from 'sonner'
 import { Facts, InfoTip, Section, ShowMore } from '../components/common'
 import { DetailList, EntitySheet, ListRow } from '../components/EntitySheet'
 import { formatKoDate } from '../lib/dates'
-import { DateInput, DecimalInput, IntInput, MoneyInput, MonthSelect, TextInput } from '../components/form'
+import { MemoInput, DateInput, DecimalInput, IntInput, MoneyInput, MonthSelect, TextInput } from '../components/form'
 import { Pill } from '../components/status'
 import { budgetTotals } from '../lib/finance/budget'
 import { cashFlow } from '../lib/finance/cashflow'
@@ -175,7 +175,7 @@ export function FundsDetail({ data, update, toast }: ViewProps) {
             <Button variant="outline" size="sm" onClick={() => setOpenEvent({ kind: 'gift', ev: { id: '', date: today, amount: '', notes: '' } })}><Plus className="size-4" />기록 추가</Button>
           </div>
           {f.gift.received.length === 0 ? <p className="text-sm text-muted-foreground">아직 받은 기록이 없어요.</p> : (
-            <ShowMore items={f.gift.received} noun="기록" render={(e) => <ListRow key={e.id} onOpen={() => setOpenEvent({ kind: 'gift', ev: e })} title={e.date ? formatKoDate(e.date) : '날짜 없음'} meta={e.notes ? <span>{e.notes}</span> : undefined} right={<b>{fmtWon(e.amount)}</b>} />} />
+            <ShowMore items={f.gift.received} noun="기록" render={(e) => <ListRow key={e.id} onOpen={() => setOpenEvent({ kind: 'gift', ev: e })} title={e.date ? formatKoDate(e.date) : '날짜 없음'} meta={e.notes ? <span><span className="whitespace-pre-line [overflow-wrap:anywhere]">{e.notes}</span></span> : undefined} right={<b>{fmtWon(e.amount)}</b>} />} />
           )}
         </Section>
 
@@ -357,7 +357,7 @@ export function FundsDetail({ data, update, toast }: ViewProps) {
         edit={(d, set, valid) => <div className="grid gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
             <MoneyInput label="두 사람이 처음 가진 돈" value={d.startCash} onChange={(v) => set((x) => ({ ...x, startCash: v }))} onValidity={valid('c')} />
-            <p className="mt-1 flex items-center gap-0.5 text-[13px] text-muted-foreground">결제를 ‘냈어요’로 기록하면 자동으로 빠져요<InfoTip className="-my-1" label="가진 돈 자동 조정 설명">가진 돈 기준 달 안이나 그 전에 낸 결제는 그만큼 가진 돈에서 빼요(다시 안 냄으로 바꾸거나 삭제하면 더해요). 기준 달 이후에 낸 결제는 월별 자금 흐름에서 빼므로 가진 돈은 그대로예요. 직접 수정한 가진 돈은 건드리지 않아요.</InfoTip></p>
+            <p className="mt-1 flex items-center gap-0.5 text-[13px] text-muted-foreground">‘결제 완료’로 표시하면 잔액에서 자동으로 차감돼요.<InfoTip className="-my-1" label="가진 돈 자동 조정 설명">가진 돈 기준 달 안이나 그 전에 낸 결제는 그만큼 가진 돈에서 빼요(다시 미결제로 바꾸거나 삭제하면 더해요). 기준 달 이후에 낸 결제는 월별 자금 흐름에서 빼므로 가진 돈은 그대로예요. 직접 수정한 가진 돈은 건드리지 않아요.</InfoTip></p>
           </div>
           <MonthSelect label="가진 돈 기준 달" value={d.startMonth} onChange={(v) => set((x) => ({ ...x, startMonth: v }))} />
           <MonthSelect label="저축 시작월" value={d.savingStart} onChange={(v) => set((x) => ({ ...x, savingStart: v }))} />
@@ -395,7 +395,7 @@ export function FundsDetail({ data, update, toast }: ViewProps) {
           edit={(d, set, valid) => <>
             <DateInput label="받은 날" value={d.date} onChange={(v) => set((x) => ({ ...x, date: v }))} warning={d.date > today ? '오늘보다 뒤 날짜예요' : undefined} />
             <MoneyInput label="금액" required value={d.amount} onChange={(v) => set((x) => ({ ...x, amount: v }))} onValidity={valid('a')} />
-            <TextInput label="메모" max={60} value={d.notes} onChange={(v) => set((x) => ({ ...x, notes: v }))} />
+            <MemoInput max={60} value={d.notes} onChange={(v) => set((x) => ({ ...x, notes: v }))} />
           </>}
           onSave={(d) => { setF((x) => { const i = x.gift.received.findIndex((e) => e.id === d.id); if (i >= 0) x.gift.received[i] = d; else x.gift.received.push({ ...d, id: uid('g') }) }); toast('저장했어요') }}
           onDelete={openEvent.ev.id ? () => { setF((x) => { x.gift.received = x.gift.received.filter((e) => e.id !== openEvent.ev.id) }); toast('삭제했어요') } : undefined} />
