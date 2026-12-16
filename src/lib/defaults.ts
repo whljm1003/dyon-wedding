@@ -82,7 +82,7 @@ export function asTripTask({ id, name, notes, done }: TripTask): Task {
   return { id, name, notes, category: '신혼여행', month: '', due: '', priority: '보통', status: done ? '완료' : '미확인' }
 }
 
-const D: PlannerData = { ...BASE, tasks: [...BASE_TASKS, ...TRIP_TASKS.map(asTripTask)], budget: { ...buildBudget(BASE.wedding, BASE.home), venueGuests: defaultVenueGuests(BASE) }, finance: defaultFinance(), homeFund: defaultHomeFund(BASE.home), trip: defaultTrip(), homeChecks: structuredClone(HOME_CHECKS) }
+const D: PlannerData = { ...BASE, baseTasksInitialized: true, tasks: [...BASE_TASKS, ...TRIP_TASKS.map(asTripTask)], budget: { ...buildBudget(BASE.wedding, BASE.home), venueGuests: defaultVenueGuests(BASE) }, finance: defaultFinance(), homeFund: defaultHomeFund(BASE.home), trip: defaultTrip(), homeChecks: structuredClone(HOME_CHECKS) }
 
 export const createDefaults = (): PlannerData => structuredClone(D)
 export const DEFAULTS = D

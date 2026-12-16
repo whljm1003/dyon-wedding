@@ -116,6 +116,8 @@ export interface BudgetItem {
 export interface MigrationRecord { source: 'wedding' | 'home'; legacyId: string; legacyName: string; itemId: string | null; carried: string[] }
 
 export interface BudgetData {
+  /** 전세 납부 일정은 유지하고 결혼 비용·현금에서 제외 */
+  separateDeposit?: boolean
   version: 1
   /** 전체 목표 예산 */
   targetTotal: WonOrBlank
@@ -190,6 +192,7 @@ export interface TripPlan {
 }
 
 export interface PlannerData {
+  baseTasksInitialized?: boolean
   target: number
   tasks: Task[]
   wedding: WeddingItem[]

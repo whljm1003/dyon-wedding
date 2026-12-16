@@ -256,7 +256,7 @@ export function CalendarPanel({ selected, initialMonth, onPick, onClear, from = 
       <div data-date-picker-head="" className="flex items-center justify-between gap-1 border-b px-2 py-2">
         <Button type="button" variant="ghost" size="icon-sm" aria-label="이전 달" disabled={pickMonth || prev < from} onClick={() => setMonth(monthDate(prev))}><ChevronLeft className="size-5" /></Button>
         <Button type="button" variant="ghost" size="sm" aria-expanded={pickMonth} aria-label={`${longMonth(ym)} · 달 고르기`} className="gap-1 text-base font-bold" onClick={() => setPickMonth(!pickMonth)}>
-          <span className="num">{longMonth(ym)}</span><ChevronDown className={cn('size-4 text-muted-foreground transition-transform duration-200', pickMonth && 'rotate-180')} aria-hidden />
+          <span className="num">{longMonth(ym)}</span>
         </Button>
         <Button type="button" variant="ghost" size="icon-sm" aria-label="다음 달" disabled={pickMonth || next > to} onClick={() => setMonth(monthDate(next))}><ChevronRight className="size-5" /></Button>
       </div>

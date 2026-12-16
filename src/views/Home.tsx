@@ -10,7 +10,7 @@ import { PayerPicker } from '../components/PayerPicker'
 import { formatKoDate } from '../lib/dates'
 import { itemAmounts } from '../lib/finance/budget'
 import { uid } from '../lib/format'
-import { addHomeCost, HOME_COST_PAYMENT, homeItem, homePlan, LOAN_STEPS, loanStep, removeHomeCost, syncHomeItem, updateHomeCost } from '../lib/home'
+import { addHomeCost, HOME_COST_PAYMENT, PAY_BALANCE, homeItem, homePlan, LOAN_STEPS, loanStep, removeHomeCost, syncHomeItem, updateHomeCost } from '../lib/home'
 import { fmtWon, isBlank, won } from '../lib/money'
 import { checkText } from '../lib/validate'
 import type { BudgetItem, HomeFund, HomeTopic, Payer, Task, WonOrBlank } from '../lib/types'
@@ -42,9 +42,11 @@ export function Home({ data, update, toast, tab, setTab }: ViewProps & { tab: st
   const [topic, setTopic] = useState<HomeTopic>()
   const allItems = areaItems(data, 'home')
   const payments = paymentRows(allItems, todayStr())
+  const depositRows = payments.filter(r => r.item.linked === 'homeOwnShare')
+    .sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999'))
   const next = payments.find(row => !row.payment.paid)
   const houseStatus = (kind: '계약금' | '잔금') => {
-    const row = payments.find(r => r.item.linked === 'homeOwnShare' && r.payment.kind === kind)
+    const row = depositRows.find(r => r.payment.kind === kind)
     if (!row) return null
     return <span className={cn('block text-[13px]', row.payment.paid ? 'text-success' : row.status === '기한 지남' ? 'text-destructive' : 'text-muted-foreground')}>
       자기부담 {fmtWon(row.payment.amount)} · {row.status}
@@ -71,7 +73,7 @@ export function Home({ data, update, toast, tab, setTab }: ViewProps & { tab: st
       <span className={cn('flex min-w-0 items-center gap-1 text-right text-[15px]', blank ? 'font-semibold text-primary' : 'font-medium')}>{blank ? '입력' : value}<ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden /></span>
     </button>
   )
-  const items = allItems.filter(i => !topic || homeTopicOfItem(i) === topic).sort((a, b) => a.order - b.order)
+  const items = allItems.filter(i => !data.budget.separateDeposit || i.linked !== 'homeOwnShare').filter(i => !topic || homeTopicOfItem(i) === topic).sort((a, b) => a.order - b.order)
   const openCostItem = (i: BudgetItem) => { if (i.linked === 'homeOwnShare') { setEdit(true); return true } if (i.homeCost) { setCost({ id: i.id, ...costDraft(i) }); return true } return false }
   const step = LOAN_STEPS.indexOf(loanStatus as (typeof LOAN_STEPS)[number])
 
@@ -89,23 +91,57 @@ export function Home({ data, update, toast, tab, setTab }: ViewProps & { tab: st
           filter={(t: Task) => !topic || homeTopicOfTask(t) === topic} groups={groups.filter(g => !topic || g.topic === topic)} />
       </TabsContent>
       <TabsContent value="cost">
+        {data.budget.separateDeposit && (!topic || topic === 'contract') && depositRows.length > 0 && (
+          <Card className="gap-0 p-4 sm:px-5">
+            <SectionHead title="전세보증금 납부 내역">
+              <Button variant="ghost" size="sm" className="text-primary" onClick={() => setTab('info')}>전세·대출 보기</Button>
+            </SectionHead>
+            <p className="mb-2 text-sm text-muted-foreground">전세대출을 포함한 총 납부액이에요. 결혼 비용과 보유 현금에서는 제외해요.</p>
+            <dl className="divide-y">
+              {depositRows.map(({ key, payment, date, status }) => (
+                <div key={key} className="flex flex-wrap items-center justify-between gap-x-3 py-2 text-[15px]">
+                  <dt>{payment.label || payment.kind}
+                    <span className="block text-[13px] text-muted-foreground">
+                      {[date && formatKoDate(date, { weekday: false }), payment.id !== PAY_BALANCE && payment.paidBy && HOLDER[payment.paidBy], payment.method].filter(Boolean).join(' · ')}
+                    </span>
+                  </dt>
+                  <dd className="text-right">
+                    <b className="num">{fmtWon(payment.id === PAY_BALANCE ? p.balance : payment.amount)}</b>
+                    <span className={cn('block text-[13px]', payment.paid ? 'text-success' : status === '기한 지남' ? 'text-destructive' : 'text-muted-foreground')}>{status}</span>
+                  </dd>
+                  {payment.id === PAY_BALANCE && (
+                    <dd className="num mt-1 flex w-full flex-wrap gap-x-2 text-[13px] text-muted-foreground">
+                      <span>{HOLDER[payment.paidBy ?? p.holder]} 자기부담 {fmtWon(payment.amount)}</span>
+                      <span>+ 전세대출 {won(h.loanExecuted) > 0 ? '실행액' : '예정액'} {fmtWon(p.loan)}</span>
+                      {won(payment.amount) + p.loan !== p.balance && <span className="text-warning">자기부담금과 대출 합계가 잔금과 달라요.</span>}
+                    </dd>
+                  )}
+                </div>
+              ))}
+            </dl>
+          </Card>
+        )}
         <AreaCost data={data} update={update} toast={toast} area="home" items={items} homeTopic={topic} onOpenItem={openCostItem} />
       </TabsContent>
       <TabsContent value="info">
         <Card className="gap-0 p-4 sm:px-5">
-          <SectionHead title={<span className="flex items-center gap-1">전세 <InfoTip label="전세 설명">자기부담은 총 필요한 돈(예상 비용)에 들어가요. 대출은 넣지 않아요.{p.ready && ' 이미 가진 돈이라 더 모을 돈은 늘지 않아요.'}</InfoTip></span>}>
+          <SectionHead title={<span className="flex items-center gap-1">전세 <InfoTip label="전세 설명">{data.budget.separateDeposit ? '보증금은 결혼 비용과 현금에서 제외해요. 납부 일정은 할 일에서 관리해요.' : '자기부담은 예상 비용에 들어가요. 대출은 넣지 않아요.'}</InfoTip></span>}>
             <Button variant="ghost" size="sm" className="text-primary" onClick={() => setEdit(true)}>수정</Button>
           </SectionHead>
-          <p className="num text-[15px]"><b className="text-lg">{fmtWon(h.deposit)}</b></p>
-          <p className="tnum text-[13px] text-muted-foreground">= <span className="whitespace-nowrap">자기부담 {fmtWon(h.ownShare)}{p.ready ? ` (${HOLDER[p.holder]} 보유 ✓)` : ' (마련 전)'}</span> + <span className="whitespace-nowrap">대출 {fmtWon(p.loan)} ({loanStatus})</span></p>
-          {p.short > 0 && <p className="mt-2 flex items-start gap-1.5 text-sm font-medium text-warning"><AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />보증금보다 {fmtWon(p.short)} 모자라요(예상 비용에 더해요)</p>}
+          <label className="flex items-center gap-2 py-2 text-sm">
+            <Checkbox checked={!!data.budget.separateDeposit} onCheckedChange={v => update(x => { x.budget.separateDeposit = v === true })} />
+            전세보증금을 결혼 비용과 보유 현금에서 분리
+          </label>
+          <p className="num text-[15px]"><b className="text-lg">{fmtWon(h.deposit)}</b>{h.contractStatus && <span className="ml-2 text-sm text-muted-foreground">계약 {h.contractStatus}</span>}</p>
+          <p className="tnum text-[13px] text-muted-foreground">= <span className="whitespace-nowrap">자기부담 {fmtWon(h.ownShare)}{p.ready ? ` (${HOLDER[p.holder]} 마련 ✓)` : ' (마련 전)'}</span> + <span className="whitespace-nowrap">대출 {fmtWon(p.loan)} ({loanStatus})</span></p>
+          {p.short > 0 && <p className="mt-2 flex items-start gap-1.5 text-sm font-medium text-warning"><AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />보증금보다 {fmtWon(p.short)} 모자라요</p>}
           <div className="mt-2 divide-y border-t">
             {inputRow('주소', h.address, empty(h.address))}
             {inputRow('입주일', h.moveIn && formatKoDate(h.moveIn), !h.moveIn)}
             {inputRow('계약금', <span className="num">{fmtWon(h.contractAmount)}{h.contractDate ? ` · ${formatKoDate(h.contractDate, { year: false })}` : ''}{houseStatus('계약금')}</span>, isBlank(h.contractAmount) && !h.contractDate)}
             {inputRow('잔금', <span className="num">{fmtWon(p.balance)}{h.balanceDate ? ` · ${formatKoDate(h.balanceDate, { year: false })}` : ''}{houseStatus('잔금')}</span>, isBlank(h.deposit) && !h.balanceDate)}
             {next && <OpenRow title={<span>다음 결제 · {paymentTitle(next.item, next.payment)}</span>} value={fmtWon(next.payment.amount)}
-              sub={next.date ? formatKoDate(next.date) + ' · ' + next.status : next.status} onClick={() => { setTopic(undefined); setTab('cost') }} />}
+              sub={next.date ? formatKoDate(next.date) + ' · ' + next.status : next.status} onClick={() => { setTopic(undefined); setTab(next.item.linked === 'homeOwnShare' ? 'todo' : 'cost') }} />}
           </div>
         </Card>
 
@@ -139,7 +175,7 @@ export function Home({ data, update, toast, tab, setTab }: ViewProps & { tab: st
             <PayerPicker label="자기부담을 가진 사람" value={d.ownShareHolder ?? 'groom'} onChange={(v) => set((x) => ({ ...x, ownShareHolder: v }))} />
             <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-md border px-3">
               <Checkbox className="size-6" checked={!!d.ownShareReady} onCheckedChange={(c) => set((x) => ({ ...x, ownShareReady: !!c }))} />
-              <span><span className="block font-semibold">자기부담을 이미 마련했어요</span><span className="block text-sm text-muted-foreground">그 사람의 가진 돈에 ‘신혼집용’으로 들어가요</span></span>
+              <span><span className="block font-semibold">자기부담을 이미 마련했어요</span><span className="block text-sm text-muted-foreground">{data.budget.separateDeposit ? '결혼 자금과 별도로 관리해요' : '그 사람의 가진 돈에 ‘신혼집용’으로 들어가요'}</span></span>
             </label>
             <SelectBox label="대출 상태" value={cur} onChange={(v) => set((x) => ({ ...x, loanStatus: v }))} options={loanOpts} />
             <div className="grid gap-4 sm:grid-cols-2">
@@ -148,14 +184,14 @@ export function Home({ data, update, toast, tab, setTab }: ViewProps & { tab: st
               <MoneyInput label="잔금" placeholder={`비우면 ${fmtWon(Math.max(0, dp.deposit - dp.contract))}`} value={d.balanceAmount ?? ''} onChange={(v) => set((x) => ({ ...x, balanceAmount: v }))} onValidity={valid('ba')} />
               <DateInput label="잔금 입금 기한" value={d.balanceDate ?? ''} onChange={(v) => set((x) => ({ ...x, balanceDate: v }))} />
             </div>
-            {dp.short > 0 && <p className="text-sm font-medium text-warning">보증금 − 대출 − 자기부담 = {fmtWon(dp.short)} 모자라요. 이 금액도 예상 비용에 넣어요.</p>}
+            {dp.short > 0 && <p className="text-sm font-medium text-warning">보증금 − 대출 − 자기부담 = {fmtWon(dp.short)} 모자라요.</p>}
           </>
         }}
         onSave={(d) => {
           const before = homeItem(data) ? itemAmounts(homeItem(data)!).effective : 0
           let after = 0
           update((x) => { x.homeFund = { ...x.homeFund, ...d, movedRows: x.homeFund.movedRows }; syncHomeItem(x); const it = homeItem(x); after = it ? itemAmounts(it).effective : 0 })
-          toast(before !== after ? `저장했어요 · 예상 비용의 전세 자기부담 ${fmtWon(before)} → ${fmtWon(after)}` : '저장했어요')
+          toast(before !== after ? `저장했어요 · 전세 자기부담 ${fmtWon(before)} → ${fmtWon(after)}` : '저장했어요')
         }} />
       {cost && (
         <EntitySheet<CostForm> asDialog open onOpenChange={(o) => !o && setCost(null)} value={cost} startInEdit view={null}

@@ -61,3 +61,14 @@ export function dashboard(budget: BudgetData, f: FinanceData, today: string): Da
     dday: f.weddingDate ? daysBetween(today, f.weddingDate) : 0,
   }
 }
+
+/** 결혼 비용 목표와 비교할 때는 기존 통합 문서에서도 전세 원금을 제외한다. */
+export function expenseReview(budget: BudgetData) {
+  const totals = budgetTotals({ ...budget, separateDeposit: true })
+  return { ...totals, difference: totals.hasTarget ? totals.expected - totals.targetTotal : null }
+}
+
+export function extraSaving(savings: SavingsSummary, month: string, shortfall: number) {
+  const months = savings.rows.filter(r => r.month >= month && r.people.some(p => isBlank(p.actual))).length
+  return months ? Math.ceil(shortfall / months) : null
+}

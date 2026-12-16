@@ -47,7 +47,7 @@ export const VIEW_TABS: Partial<Record<ViewKey, string[]>> = {
   wedding: ['todo', 'cost', 'vendors'],
   honeymoon: ['todo', 'cost', 'plan'],
   home: ['todo', 'cost', 'info'],
-  money: ['saving', 'spent', 'todo'],
+  money: ['saving', 'budget', 'spent', 'todo'],
 }
 const firstTab = (v: ViewKey) => VIEW_TABS[v]?.[0] ?? ''
 
@@ -98,7 +98,7 @@ export function Planner() {
 
   const toast = useCallback((s: string) => { sonner.success(s) }, [])
   /** 화면 이동 */
-  const go = (v: ViewKey, target?: 'info' | 'plan') => { setRoute({ view: v, tab: target ?? firstTab(v) }); window.scrollTo({ top: 0 }) }
+  const go = (v: ViewKey, target?: 'info' | 'plan' | 'budget') => { setRoute({ view: v, tab: target ?? firstTab(v) }); window.scrollTo({ top: 0 }) }
   // 주소 해시에 화면·탭을 남긴다(화면·탭을 바꾸면 기록에 쌓여 뒤로 가기로 돌아감)
   useEffect(() => {
     const h = hashOf(view, tab)
@@ -269,7 +269,7 @@ export function Planner() {
             {view === 'wedding' && <Wedding {...props} openSeed={() => setMoneyTool('seed')} tab={tab} setTab={setTab} tool={areaTool} clearTool={() => setAreaTool(null)} />}
             {view === 'honeymoon' && <Honeymoon {...props} tab={tab} setTab={setTab} />}
             {view === 'home' && <Home {...props} tab={tab} setTab={setTab} />}
-            {view === 'money' && <Money {...props} tab={tab} setTab={setTab} />}
+            {view === 'money' && <Money {...props} openFlow={() => setMoneyTool('detail')} tab={tab} setTab={setTab} />}
           </div>
           <MoneyTools {...props} tool={moneyTool} setTool={setMoneyTool} onSeeded={() => undefined} />
           <PanelSheet wide open={moneyTool === 'detail'} onOpenChange={(o) => !o && setMoneyTool(null)} title="대출·월별 흐름·시뮬레이션" description="받은 축의금 기록, 대출·할부, 달마다 돈의 흐름, 가정해 보기">

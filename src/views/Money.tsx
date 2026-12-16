@@ -9,6 +9,8 @@ import { DateInput, IntInput, MoneyInput, MonthSelect } from '../components/form
 import { ItemSheetById } from '../components/ItemSheet'
 import { Pill } from '../components/status'
 import { formatKoDate } from '../lib/dates'
+import { BudgetReview } from './BudgetReview'
+import { expenseBudget } from '../lib/finance/budget'
 import { listPayments } from '../lib/finance/payments'
 import { moneySummary, saveActual, saveState, saveTarget, savingTableMonths, total, type SaveState, type Split } from '../lib/finance/people'
 import { fmtWon, isBlank, won } from '../lib/money'
@@ -61,9 +63,15 @@ export function MoreInfo({ s }: { s: ReturnType<typeof moneySummary> }) {
 export function ShortageLine({ s }: { s: ReturnType<typeof moneySummary> }) {
   if (!s.shortage) return null
   return (
-    <p className="flex items-start gap-1.5 rounded-md bg-warning-soft px-3 py-2 text-sm font-medium text-warning">
+    <p className="flex items-start gap-2 rounded-md bg-warning-soft px-3 py-2.5 text-sm text-warning">
       <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
-      <span>{monthText(s.shortage.month)} {s.shortage.payment} 낼 때 <b className="num">{fmtWon(s.shortage.amount)}</b> 모자라요 (축의금 받기 전)</span>
+      <span className="grid gap-0.5 break-keep">
+        <span className="flex flex-wrap items-baseline gap-x-2 font-semibold">
+          <span>{monthText(s.shortage.month)} 축의금 수령 전</span>
+          <span className="num">최대 {fmtWon(s.shortage.amount)} 부족 예상</span>
+        </span>
+        {s.flow.rows.some(r => r.outs.some(o => o.assumed)) && <span className="text-[13px] leading-5">결제일이 미정인 비용은 예식 월에 축의금보다 먼저 낸다고 가정했어요.</span>}
+      </span>
     </p>
   )
 }
@@ -81,7 +89,7 @@ export const saveStateLabel = (st: SaveState) => STATE[st].label
 interface SaveCell { month: string; personId: 'groom' | 'bride'; actual: WonOrBlank; target: number }
 
 /** 자금: 얼마 가졌고 얼마 썼는지 — 지금 가진 돈 → 매달 저축 → 쓴 돈 내역 → 축의금 예상 */
-export function Money({ data, update, toast, tab = 'saving', setTab = () => undefined }: ViewProps & { tab?: string; setTab?: (t: string) => void }) {
+export function Money({ data, update, toast, openFlow, tab = 'saving', setTab = () => undefined }: ViewProps & { openFlow: () => void; tab?: string; setTab?: (t: string) => void }) {
   const today = todayStr()
   const tm = monthOf(today)
   const f = data.finance
@@ -96,7 +104,7 @@ export function Money({ data, update, toast, tab = 'saving', setTab = () => unde
 
   const months = savingTableMonths(f, tm)
   const label = monthLabeler(months)
-  const paid = listPayments(data.budget).filter((x) => x.payment.paid).sort((a, b) => (b.date || '').localeCompare(a.date || ''))
+  const paid = listPayments(expenseBudget(data.budget)).filter((x) => x.payment.paid).sort((a, b) => (b.date || '').localeCompare(a.date || ''))
   const catName = (id: string) => data.budget.categories.find((c) => c.id === id)?.name ?? ''
   const actualSum = (pid: string) => months.reduce((t, m) => t + won(saveActual(f, pid, m) || 0), 0)
   const targetSum = (pid: string) => months.reduce((t, m) => t + saveTarget(f, pid, m), 0)
@@ -144,9 +152,13 @@ export function Money({ data, update, toast, tab = 'saving', setTab = () => unde
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList aria-label="자금 현황">
           <TabsTrigger value="saving">저축</TabsTrigger>
+          <TabsTrigger value="budget">예산</TabsTrigger>
           <TabsTrigger value="spent">쓴 돈</TabsTrigger>
           <TabsTrigger value="todo">자금 할 일</TabsTrigger>
         </TabsList>
+        <TabsContent value="budget">
+          <BudgetReview data={data} update={update} toast={toast} s={s} openFlow={openFlow} />
+        </TabsContent>
         <TabsContent value="saving">
       {/* 1. 지금 가진 돈 */}
       <Card className="gap-2 p-4 sm:p-5">

@@ -312,18 +312,20 @@ export function ItemSheetById({ data, update, toast, id, onClose, startPayment, 
   )
 }
 
-/** 날짜 없는 남은 결제 한 줄: "날짜 미정 · 예식장 잔금 · 날짜 넣기" */
-export function UndatedPaymentRow({ name, kind, amount, onAddDate }: { name: string; kind: string; amount: number; onAddDate: () => void }) {
+/** 대시보드에서 아직 날짜를 정하지 않은 결제 */
+export function UndatedPaymentRow({ name, kind, area, amount, onAddDate }: { name: string; kind: string; area: string; amount: number; onAddDate: () => void }) {
   return (
-    <li className="flex min-h-12 items-center gap-3 py-2">
-      <span className="min-w-0 flex-1">
-        <span className="block text-sm font-semibold text-warning">날짜 미정</span>
-        <span className="block text-[15px] font-medium">{name} <span className="text-muted-foreground">{kind}</span></span>
+    <li className="flex items-center gap-3 py-3">
+      <span className="grid min-w-0 flex-1 gap-1.5">
+        <span className="flex flex-wrap items-baseline justify-between gap-x-3 text-[15px]">
+          <span className="break-keep font-medium [overflow-wrap:anywhere]">{name} {kind}</span>
+          <b className="num">{fmtWon(amount)}</b>
+        </span>
+        <span className="flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
+          {area}<span className="font-medium text-warning">날짜 미정</span>
+        </span>
       </span>
-      <span className="flex shrink-0 flex-col items-end gap-1">
-        <b className="num text-[15px]">{fmtWon(amount)}</b>
-        <Button size="sm" variant="outline" className="h-9" onClick={onAddDate}>날짜 추가</Button>
-      </span>
+      <Button size="sm" variant="outline" className="shrink-0" onClick={onAddDate}>날짜 추가</Button>
     </li>
   )
 }

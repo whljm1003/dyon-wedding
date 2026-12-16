@@ -1,3 +1,4 @@
+import { giftSummary } from './finance/funds'
 import { isBlank, won } from './money'
 import type { PlannerData } from './types'
 
@@ -53,4 +54,14 @@ export function syncGuestItem(d: PlannerData): { before: number; after: number }
     undecided: false, coveredByVenue: false, vendorId: '', payments: [], status: '미확인', notes, linked: 'guestExtra',
   })
   return { before, after: g.total }
+}
+
+/** 계약 인원 대비 예상 차이만 표시한다. 비용과 축의금 합계에는 다시 더하지 않는다. */
+export function guestImpact(d: Pick<PlannerData, 'venue' | 'budget' | 'finance'>) {
+  const { guests, contract, extra, total } = guestExtra(d)
+  if (!contract || !extra) return null
+  const f = d.finance
+  const baseline = giftSummary({ ...f, gift: { ...f.gift, guests: contract } })
+  const addedGift = giftSummary(f).expected - baseline.expected
+  return { guests, contract, extra, cost: total, addedGift, net: total - addedGift }
 }

@@ -129,6 +129,7 @@ export function areaSummary(d: Pick<PlannerData, 'budget' | 'homeFund' | 'tasks'
   const holder = homePlan(d.homeFund).holder
   let paid = 0, left = 0
   for (const it of areaItems(d, area)) {
+    if (d.budget.separateDeposit && it.linked === 'homeOwnShare') continue
     const m = itemMoney(it, it === house ? holder : undefined, tm)
     paid += total(m.spent)
     left += total(m.future)

@@ -1,20 +1,19 @@
 import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { cn } from '@/lib/utils'
+import { BudgetEditors } from './BudgetReview'
 import { Callout } from '../components/common'
 import { DetailList, EntitySheet, ListRow, PanelSheet } from '../components/EntitySheet'
 import { IntInput, MoneyInput, SelectBox, TextInput } from '../components/form'
 import { ItemSheet } from '../components/ItemSheet'
 import { StatusPill, statusText } from '../components/status'
 import { STATUSES } from '../lib/defaults'
-import { budgetTotals, itemAmounts } from '../lib/finance/budget'
+import { itemAmounts } from '../lib/finance/budget'
 import { sum, uid } from '../lib/format'
 import { fmtWon, isBlank } from '../lib/money'
-import { homeItem } from '../lib/home'
 import { guestExtra } from '../lib/guests'
 import { checkText } from '../lib/validate'
-import type { BudgetCategory, BudgetData, BudgetItem, Num, VenueItem } from '../lib/types'
+import type { BudgetItem, Num, VenueItem } from '../lib/types'
 import { AreaCost, OpenRow, TaskList } from '../components/AreaSections'
 import { Vendors } from './Vendors'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -40,7 +39,6 @@ export function Wedding({ data, update, toast, openSeed, tab, setTab, tool, clea
   const editTarget = tool === 'target'
   const setEditTarget = (o: boolean) => { if (!o) clearTool?.() }
   const b = data.budget
-  const t = budgetTotals(b)
   const noAmounts = isBlank(b.targetTotal) && b.categories.every((c) => isBlank(c.saving) && isBlank(c.adjusted))
   const venueSum = sum(data.venue, (x) => x.amount)
   const venueItem = b.items.find((i) => i.id === 'i-venue')
@@ -48,7 +46,6 @@ export function Wedding({ data, update, toast, openSeed, tab, setTab, tool, clea
   const [editGuests, setEditGuests] = useState(false)
   const gx = guestExtra(data)
   const item = openItem ? (openItem.draft ?? b.items.find((i) => i.id === openItem.id)) : undefined
-  const cat = openCat ? b.categories.find((c) => c.id === openCat) : undefined
   const venueCur = openVenue && openVenue.id ? (data.venue.find((v) => v.id === openVenue.id) ?? openVenue) : openVenue
 
   const saveItem = (it: BudgetItem) => {
@@ -59,12 +56,6 @@ export function Wedding({ data, update, toast, openSeed, tab, setTab, tool, clea
     })
     toast('저장했어요')
   }
-
-  const house = homeItem(data)
-  const houseAmount = house ? itemAmounts(house).effective : 0
-  // 목표 예산은 결혼 비용만(신혼집 전세 자기부담 제외)과 비교 — 예전 예산 화면과 같은 기준
-  const weddingExpected = t.expected - houseAmount
-  const overTarget = t.hasTarget ? weddingExpected - t.targetTotal : 0
 
   return (
     <>
@@ -118,20 +109,7 @@ export function Wedding({ data, update, toast, openSeed, tab, setTab, tool, clea
           onDelete={openItem.id ? () => { update((d) => { d.budget.items = d.budget.items.filter((x) => x.id !== openItem.id) }); toast('삭제했어요') } : undefined} />
       )}
 
-      {cat && (
-        <EntitySheet<BudgetCategory> open onOpenChange={(o) => !o && setOpenCat(null)} value={cat} startInEdit title={`${cat.name} 예산`} view={null}
-          description={`절약형 ${fmtWon(cat.saving)} · 기존 ${fmtWon(cat.base)}`}
-          edit={(d, set, valid) => <>
-            <MoneyInput label="이 대분류 예산" value={d.adjusted} onChange={(v) => set((x) => ({ ...x, adjusted: v }))} onValidity={valid('adj')} />
-            <div className="flex flex-wrap gap-2">
-              {[['절약형으로', cat.saving], ['기존으로', cat.base]].filter(([, v]) => !isBlank(v)).map(([l, v]) => (
-                <Button key={l as string} type="button" variant="outline" size="sm" onClick={() => set((x) => ({ ...x, adjusted: v as Num }))}>{l} {fmtWon(v as Num)}</Button>
-              ))}
-            </div>
-            <TextInput label="메모" max={200} value={d.notes} onChange={(v) => set((x) => ({ ...x, notes: v }))} />
-          </>}
-          onSave={(d) => { update((x) => { const c = x.budget.categories.find((k) => k.id === d.id); if (c) { c.adjusted = d.adjusted; c.notes = d.notes } }); toast('저장했어요') }} />
-      )}
+      <BudgetEditors data={data} update={update} toast={toast} openCat={openCat} setOpenCat={setOpenCat} editTarget={editTarget} setEditTarget={setEditTarget} />
 
       <EntitySheet<{ guests: number | ''; contract: number | '' }> asDialog open={editGuests} onOpenChange={setEditGuests} startInEdit view={null} title="하객 수 · 계약 인원"
         description="하객 수는 축의금 예상 인원과 같아요. 계약 인원보다 많으면 그만큼 ‘하객 추가분’을 따로 계산해요(계약서 금액은 그대로)."
@@ -141,22 +119,6 @@ export function Wedding({ data, update, toast, openSeed, tab, setTab, tool, clea
           <IntInput label="예식장 계약 인원" unit="명" min={0} max={2000} value={d.contract} onChange={(v) => set((x) => ({ ...x, contract: v }))} onValidity={valid('c')} />
         </div>}
         onSave={(d) => { update((x) => { x.finance.gift.guests = d.guests; x.budget.venueGuests = d.contract }); toast('저장했어요') }} />
-
-      <EntitySheet<BudgetData> open={editTarget} onOpenChange={setEditTarget} value={b} startInEdit title="결혼 비용 목표" view={null}
-        description={t.hasTarget ? `결혼 비용(보증금 제외) ${fmtWon(weddingExpected)} · 목표보다 ${overTarget > 0 ? `${fmtWon(overTarget)} 넘어요` : `${fmtWon(-overTarget)} 남아요`}` : `결혼 비용(보증금 제외) ${fmtWon(weddingExpected)}`}
-        edit={(d, set, valid) => <>
-          <MoneyInput label="전체 목표 예산" value={d.targetTotal} onChange={(v) => set((x) => ({ ...x, targetTotal: v }))} onValidity={valid('t')} />
-          {b.benchmarks.length > 0 && <div className="grid gap-2">
-            <div className="text-sm font-semibold text-muted-foreground">예산 운영 기준에서 고르기</div>
-            {b.benchmarks.map((x) => (
-              <button key={x.label} type="button" onClick={() => set((y) => ({ ...y, targetTotal: x.amount }))}
-                className={cn('flex min-h-12 items-center justify-between rounded-xl border px-4 text-left', Number(d.targetTotal) === x.amount && 'border-primary bg-accent')}>
-                <span className="font-semibold">{x.label}</span><b className="num">{fmtWon(x.amount)}</b>
-              </button>
-            ))}
-          </div>}
-        </>}
-        onSave={(d) => { update((x) => { x.budget.targetTotal = d.targetTotal }); toast('저장했어요') }} />
 
       {venueCur && (
         <EntitySheet<VenueItem> open onOpenChange={(o) => !o && setOpenVenue(null)} value={venueCur} startInEdit={!venueCur.id}

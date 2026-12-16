@@ -25,10 +25,11 @@ export function migrate(raw: Partial<PlannerData> | undefined | null): PlannerDa
   if (!Array.isArray(data.safety)) data.safety = structuredClone(DEFAULTS.safety)
   if (!Array.isArray(data.checks)) data.checks = structuredClone(DEFAULTS.checks)
 
-  // 기본 할 일 중 빠진 항목 추가 (이름을 수정한 항목은 ID로 확인)
+  // 이전 문서에만 한 번 보충한다. 이후 직접 삭제한 기본 할 일은 되살리지 않는다.
   const ids = new Set(data.tasks.map((t) => t.id))
   const names = new Set(data.tasks.map((t) => t.name))
-  for (const t of BASE_TASKS) if (!names.has(t.name) && !ids.has(t.id)) {
+  data.baseTasksInitialized = true
+  for (const t of src.baseTasksInitialized ? [] : BASE_TASKS) if (!names.has(t.name) && !ids.has(t.id)) {
     data.tasks.push(structuredClone(t))
     ids.add(t.id)
   }

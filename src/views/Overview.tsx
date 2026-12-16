@@ -19,14 +19,15 @@ import { fmtWon } from '../lib/money'
 import { addMonths, daysBetween, monthOf, monthText, todayStr } from '../lib/months'
 import { monthPlan, type MonthPlan } from '../lib/plan'
 import type { Payment, Task } from '../lib/types'
-import { MoreInfo, NeedBreakdown, PAYER_LABEL, ShortageLine, SplitLine } from './Money'
+import { BudgetLine } from './BudgetReview'
+import { MoreInfo, PAYER_LABEL, ShortageLine } from './Money'
 import { scheduleText, skipTask, TaskBadges } from '../components/AreaSections'
 import { moveLateTo } from '../lib/tasks'
 import { toast as sonner } from 'sonner'
 import { toggleTask, type ViewProps } from './types'
 import { AREA_LABEL, AREAS, areaSummary, isLate, itemArea, taskTag, type Area, type AreaSummary } from '../lib/areas'
 
-type Go = (v: 'wedding' | 'honeymoon' | 'home' | 'money', target?: 'info' | 'plan') => void
+type Go = (v: 'wedding' | 'honeymoon' | 'home' | 'money', target?: 'info' | 'plan' | 'budget') => void
 const AREA_VIEW: Record<Area, 'wedding' | 'honeymoon' | 'home'> = { wedding: 'wedding', trip: 'honeymoon', home: 'home' }
 
 /** 영역 카드: 완료 n/m 막대(할 일만) · 예상 비용 · 남은 결제 — 카드 전체를 누르면 그 영역 화면 */
@@ -48,6 +49,13 @@ function AreaCard({ a, onClick }: { a: AreaSummary; onClick: () => void }) {
       </span>
     </button>
   )
+}
+
+function MoneyRow({ label, value }: { label: string; value: string }) {
+  return <span className="flex flex-wrap items-baseline justify-between gap-x-2 text-sm leading-5">
+    <span className="text-muted-foreground">{label}</span>
+    <span className="num ml-auto font-medium">{value}</span>
+  </span>
 }
 
 /** 대시보드: D-day → 총 필요한 돈 · 모은 돈 · 더 모을 돈 → 영역 카드 3개 → 이번 달·다음 달(지난 일정 안 끝난 할 일은 이번 달 맨 위, 주황) */
@@ -91,29 +99,38 @@ export function Overview({ data, update, toast, goView }: ViewProps & { goView: 
       </p>
 
       {/* 돈 세 개: 총 필요한 돈 · 모은 돈 · 더 모을 돈 */}
-      <Card className="gap-0 p-0">
-        <div className="grid divide-y sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-          <div className="grid content-start gap-0.5 px-4 py-3 sm:px-5">
+      <Card className="@container gap-0 overflow-hidden p-0">
+        <div className="grid divide-y @min-[690px]:grid-cols-3 @min-[690px]:divide-x @min-[690px]:divide-y-0">
+          <div className="grid min-w-0 content-start gap-1 px-4 py-4 @min-[860px]:px-5">
             <span className="text-[15px] font-semibold text-muted-foreground">총 필요한 돈</span>
-            <b className="num text-xl leading-snug font-bold sm:text-[1.375rem]">{fmtWon(s.need)}</b>
-            <NeedBreakdown data={data} houseNeed={s.houseNeed} />
+            <b className="num mb-2 text-[clamp(1.2rem,2.5cqw,1.5rem)] leading-tight tracking-tight">{fmtWon(s.need)}</b>
+            {areas.map(a => <MoneyRow key={a.area} label={AREA_LABEL[a.area]} value={fmtWon(a.need)} />)}
+            {s.houseNeed > 0 && <span className="text-[13px] text-muted-foreground">보증금 <span className="num">{fmtWon(s.houseNeed)}</span> 포함</span>}
           </div>
-          <button type="button" data-money-detail="" onClick={() => goView('money')} className="group/m grid content-start gap-0.5 px-4 py-3 text-left transition-colors hover:bg-muted/40 sm:px-5">
-            <span className="flex items-center justify-between gap-1 text-[15px] font-semibold text-muted-foreground">모은 돈<span className="text-[13px] font-semibold text-primary opacity-80 group-hover/m:opacity-100">자금 현황 ›</span></span>
-            <b className="num text-xl leading-snug font-bold sm:text-[1.375rem]">{fmtWon(total(s.collected))}</b>
-            <SplitLine v={s.collected} />
-            {s.houseCollected > 0 && <span className="text-[13px] text-muted-foreground">신혼집 보증금 <span className="num">{fmtWon(s.houseCollected)}</span> 포함</span>}
+          <button type="button" data-money-detail="" onClick={() => goView('money')} className="grid min-w-0 content-start gap-1 px-4 py-4 text-left transition-colors hover:bg-muted/40 @min-[860px]:px-5">
+            <span className="flex items-center justify-between gap-1 text-[15px] font-semibold text-muted-foreground">모은 돈<span className="text-[13px] font-semibold text-primary">자금 현황 ›</span></span>
+            <b className="num mb-2 text-[clamp(1.2rem,2.5cqw,1.5rem)] leading-tight tracking-tight">{fmtWon(total(s.collected))}</b>
+            <MoneyRow label="신랑" value={fmtWon(s.collected.groom)} />
+            <MoneyRow label="신부" value={fmtWon(s.collected.bride)} />
+            <MoneyRow label="이미 쓴 돈" value={fmtWon(total(s.spent))} />
+            {s.houseCollected > 0 && <span className="text-[13px] text-muted-foreground">보증금 <span className="num">{fmtWon(s.houseCollected)}</span> 포함</span>}
           </button>
-          <div className="grid content-start gap-0.5 px-4 py-3 sm:px-5">
+          <div className="grid min-w-0 content-start gap-1 px-4 py-4 @min-[860px]:px-5">
             <span className="flex items-center gap-1 text-[15px] font-semibold text-muted-foreground">더 모을 돈<MoreInfo s={s} /></span>
-            <b className="num text-xl leading-snug font-bold text-primary sm:text-[1.375rem]">{fmtWon(s.moreTotal)}</b>
-            {s.monthsLeft > 0 && s.moreTotal > 0
-              ? <span className="text-[13px] text-muted-foreground">한 달에 <span className="whitespace-nowrap">신랑 <b className="num text-foreground">{fmtWon(s.monthly.groom)}</b></span> · <span className="whitespace-nowrap">신부 <b className="num text-foreground">{fmtWon(s.monthly.bride)}</b></span> <span className="whitespace-nowrap">({s.monthsLeft}달)</span></span>
-              : <SplitLine v={s.more} />}
+            <b className="num mb-2 text-[clamp(1.2rem,2.5cqw,1.5rem)] leading-tight tracking-tight text-primary">{fmtWon(s.moreTotal)}</b>
+            {s.monthsLeft > 0 && s.moreTotal > 0 ? <>
+              <MoneyRow label="신랑 월 필요액" value={fmtWon(s.monthly.groom)} />
+              <MoneyRow label="신부 월 필요액" value={fmtWon(s.monthly.bride)} />
+              <MoneyRow label="남은 저축 기간" value={s.monthsLeft + '개월'} />
+            </> : <>
+              <MoneyRow label="신랑" value={fmtWon(s.more.groom)} />
+              <MoneyRow label="신부" value={fmtWon(s.more.bride)} />
+            </>}
           </div>
         </div>
+        <BudgetLine data={data} s={s} onOpen={() => goView('money', 'budget')} />
         {(planThisMonth || s.shortage) && (
-          <div className="grid gap-1 border-t px-4 py-2 sm:px-5">
+          <div className="grid gap-2 border-t px-3 py-3 sm:px-4">
             {planThisMonth && (
               <button type="button" onClick={() => goView('money')} className="flex min-h-10 items-center justify-between gap-2 text-left text-sm text-muted-foreground hover:text-primary">
                 <span>{monthText(tm)} 저축 {saveLine}</span><span className="font-semibold text-primary">기록하기 ›</span>
@@ -158,7 +175,7 @@ export function Overview({ data, update, toast, goView }: ViewProps & { goView: 
 }
 
 /** 줄 끝 작은 회색 영역 꼬리표 */
-const Tag = ({ children }: { children: React.ReactNode }) => <span className="shrink-0 text-[13px] font-normal text-muted-foreground">{children}</span>
+const Tag = ({ children }: { children: React.ReactNode }) => <span className="shrink-0 whitespace-nowrap text-[13px] font-medium text-muted-foreground">{children}</span>
 
 /** 이번 달 / 다음 달 묶음 */
 function PlanCard({ plan, title, today, onAdd, onPay, onAddDate, onPaid, onToggle, onOpenTask, onDecide, goView, onMoveLate }: {
@@ -171,16 +188,16 @@ function PlanCard({ plan, title, today, onAdd, onPay, onAddDate, onPaid, onToggl
 }) {
   const empty = !plan.spend.length && !plan.decide.length && !plan.todo.length
   const sub = (label: string, n: number, right?: React.ReactNode) => (
-    <div className="mt-2 flex min-h-9 items-center justify-between gap-2">
-      <h4 className="text-sm font-bold text-muted-foreground">{label} <span className="num font-normal">{n}</span></h4>{right}
+    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-b pb-2">
+      <h4 className="flex items-center gap-2 text-sm font-semibold text-primary">{label}<span className="num inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-xs">{n}</span></h4>{right}
     </div>
   )
   // 이번 달 묶음: 지난 일정인데 안 끝난 할 일을 한 번에 이번 달로(선택 모드 없이)
   const late = plan.todo.flatMap((e) => (e.type === 'task' && isLate(e.task, today) ? [e.task.id] : []))
   return (
-    <Card className="gap-1 p-4 sm:px-5 sm:py-4">
+    <Card className="@container gap-0 px-4 pt-4 pb-2 sm:px-5">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-[17px] font-bold">{title} <span className="text-[15px] font-semibold text-muted-foreground">{monthText(plan.month)}</span></h3>
+        <h3 className="flex flex-wrap items-baseline gap-x-2 text-[18px] font-bold">{title}<span className="num text-sm font-medium text-muted-foreground">{monthText(plan.month)}</span></h3>
         <Button variant="outline" size="sm" onClick={onAdd}><Plus className="size-4" />추가</Button>
       </div>
       {empty && <p className="py-3 text-[15px] text-muted-foreground">등록된 게 없어요. ‘추가’로 쓸 돈·정할 일·할 일을 적어 두세요.</p>}
@@ -188,16 +205,19 @@ function PlanCard({ plan, title, today, onAdd, onPay, onAddDate, onPaid, onToggl
       {plan.spend.length > 0 && <>{sub('쓸 돈', plan.spend.length)}
         <ul className="divide-y">
           {plan.spend.map((e) => e.type === 'undated'
-            ? <UndatedPaymentRow key={`u-${e.item.id}`} name={e.item.name} kind={`${e.kind} · ${AREA_LABEL[itemArea(e.item)]}`} amount={e.amount} onAddDate={() => (e.item.linked ? goView('home', 'info') : onAddDate(e.item.id, e.amount))} />
+            ? <UndatedPaymentRow key={`u-${e.item.id}`} name={e.item.name} kind={e.kind} area={AREA_LABEL[itemArea(e.item)]} amount={e.amount} onAddDate={() => (e.item.linked ? goView('home', 'info') : onAddDate(e.item.id, e.amount))} />
             : (
-              <li key={JSON.stringify([e.item.id, e.payment.id])} className="flex min-h-12 items-center gap-2 py-1">
-                <button type="button" onClick={() => onPay(e.item.id, e.payment.id)} className="group/pay flex min-h-11 min-w-0 flex-1 items-center gap-3 text-left">
-                  <span className={cn('num w-14 shrink-0 text-sm', e.overdue ? 'font-semibold text-destructive' : 'text-muted-foreground')}>{formatKoDate(e.payment.dueDate, { year: false, weekday: false })}</span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[15px] font-medium group-hover/pay:text-primary">{paymentTitle(e.item, e.payment)}</span>
-                    <span className="block text-[13px] text-muted-foreground">{e.overdue ? '기한 지남 · ' : ''}{paymentMethod(e.payment)} · {PAYER_LABEL[e.payment.paidBy ?? 'both']} · {AREA_LABEL[itemArea(e.item)]}</span>
+              <li key={JSON.stringify([e.item.id, e.payment.id])} className="flex items-center gap-3 py-2">
+                <button type="button" onClick={() => onPay(e.item.id, e.payment.id)} className="group/pay grid min-h-11 min-w-0 flex-1 gap-1 text-left">
+                  <span className="flex flex-wrap justify-between gap-x-3 text-[15px]">
+                    <span className="min-w-0 break-keep font-medium [overflow-wrap:anywhere] group-hover/pay:text-primary">{paymentTitle(e.item, e.payment)}</span>
+                    <b className="num">{fmtWon(e.payment.amount)}</b>
                   </span>
-                  <b className="num shrink-0 text-[15px]">{fmtWon(e.payment.amount)}</b>
+                  <span className="flex flex-wrap items-center gap-x-2 text-[13px] text-muted-foreground">
+                    <span className={cn('num', e.overdue && 'font-semibold text-destructive')}>{formatKoDate(e.payment.dueDate, { year: false, weekday: false })}{e.overdue && ' 기한 지남'}</span>
+                    <Tag>{AREA_LABEL[itemArea(e.item)]}</Tag>
+                    <span className="break-keep">{paymentMethod(e.payment)} · {PAYER_LABEL[e.payment.paidBy ?? 'both']}</span>
+                  </span>
                 </button>
                 <PaidButton paid={e.payment.paid} onToggle={() => onPaid(e.item.id, e.payment, paymentTitle(e.item, e.payment))} />
               </li>
@@ -216,7 +236,10 @@ function PlanCard({ plan, title, today, onAdd, onPay, onAddDate, onPaid, onToggl
             </li>
           ) : (
             <li key={e.task.id} className="flex min-h-12 items-center gap-2 py-1">
-              <button type="button" onClick={() => onOpenTask(e.task)} className="flex min-h-11 min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1 py-1 text-left text-[15px] font-medium hover:text-primary"><span className="min-w-0 grow">{e.task.name} <Tag>{taskTag(e.task)}</Tag></span><TaskBadges task={e.task} schedule={isLate(e.task, today) || e.task.due ? scheduleText(e.task, today) : ''} late={isLate(e.task, today)} /></button>
+              <button type="button" onClick={() => onOpenTask(e.task)} className="grid min-h-11 min-w-0 flex-1 gap-1.5 py-2 text-left hover:text-primary">
+                <span className="break-keep text-[15px] font-medium [overflow-wrap:anywhere]">{e.task.name}</span>
+                <PlanMeta task={e.task} today={today} />
+              </button>
               <Button variant="outline" size="sm" className="shrink-0" onClick={() => onDecide(e.task)}>정했어요</Button>
             </li>
           ))}
@@ -247,18 +270,26 @@ function PlanCard({ plan, title, today, onAdd, onPay, onAddDate, onPaid, onToggl
   )
 }
 
-/** 대시보드용 한 줄 할 일: 체크 · 제목 · 뱃지(우선순위·일정) · 영역 꼬리표. 제목이 길면 뱃지·꼬리표는 제목 아래 줄 */
+function PlanMeta({ task, today }: { task: Task; today: string }) {
+  const late = isLate(task, today)
+  return (
+    <span className="flex flex-wrap items-center gap-x-2 gap-y-1 [&>span]:flex-wrap [&>span]:shrink">
+      <Tag>{taskTag(task)}</Tag>
+      <TaskBadges task={task} schedule={late || task.due ? scheduleText(task, today) : ''} late={late} />
+    </span>
+  )
+}
+
 function CompactTask({ task: x, today, onToggle, onOpen }: { task: Task; today: string; onToggle: (done: boolean) => void; onOpen: () => void }) {
   const done = x.status === '완료'
-  const late = isLate(x, today)
   return (
-    <li className="flex min-h-12 items-center py-1">
-      <label className="-ml-2 grid size-11 shrink-0 cursor-pointer place-items-center">
+    <li className="flex min-h-12 items-start py-1 @min-[390px]:items-center">
+      <label className="-ml-2 grid h-9 w-11 shrink-0 cursor-pointer place-items-center @min-[390px]:h-11">
         <Checkbox checked={done} onCheckedChange={(c) => onToggle(!!c)} aria-label={`${x.name} 완료`} className="size-5" />
       </label>
-      <button type="button" onClick={onOpen} className="flex min-h-11 min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1 text-left hover:text-primary">
-        <span className={cn('min-w-0 grow text-[15px] font-medium', done && 'text-muted-foreground line-through')}><span className="line-clamp-2">{x.name}</span></span>
-        <TaskBadges task={x} schedule={late || x.due ? scheduleText(x, today) : ''} late={late}><span className="text-[13px] text-muted-foreground">{taskTag(x)}</span></TaskBadges>
+      <button type="button" onClick={onOpen} className="flex min-h-11 min-w-0 flex-1 flex-col items-start justify-center gap-x-3 gap-y-1 py-1.5 text-left hover:text-primary @min-[390px]:flex-row @min-[390px]:items-center @min-[390px]:justify-between">
+        <span className={cn('min-w-0 break-keep text-[15px] font-medium [overflow-wrap:anywhere]', done && 'text-muted-foreground line-through')}>{x.name}</span>
+        <span className="max-w-full shrink-0"><PlanMeta task={x} today={today} /></span>
       </button>
     </li>
   )

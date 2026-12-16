@@ -1,4 +1,5 @@
-import { LINK_LABELS as L } from '../lib/labels'
+import { GuestImpact } from '../components/GuestImpact'
+import { guestImpact, syncGuestItem } from '../lib/guests'
 import {
   AlertTriangle, CheckCheck, Gift, Pencil, Plus, RotateCcw, Save, Trash2,
 } from 'lucide-react'
@@ -70,7 +71,6 @@ export function FundsDetail({ data, update, toast }: ViewProps) {
   const saved = simFrom(data)
   const simDirty = JSON.stringify(sim) !== JSON.stringify(saved)
 
-  const totals = budgetTotals(data.budget)
   const save = savingsSummary(f, tm)
   const gift = giftSummary(f)
   const secured = securedTimeline(f)
@@ -84,15 +84,21 @@ export function FundsDetail({ data, update, toast }: ViewProps) {
     repaymentMonthly: capacity, repaymentStart: f.repayment.startMonth, weddingMonth: monthOf(f.weddingDate),
   })
   // 결제 일정 기준 축의금 전 부족: 시뮬레이션 입력을 자금 설정에 덮어써서 현금흐름 계산 (저장하지 않음)
-  const simFlow = useMemo(() => {
+  const { simFlow, simExpected, impact } = useMemo(() => {
     const g: FinanceData = structuredClone(f)
     g.startCash = sim.startCash; g.savingMonths = sim.savingMonths
     g.people = g.people.map((p) => ({ ...p, monthlyTarget: p.id === 'groom' ? sim.groom : p.id === 'bride' ? sim.bride : p.monthlyTarget }))
     g.savings = g.savings.map((s) => ({ ...s, target: '' }))
     g.gift = { ...g.gift, guests: sim.guests, perGuest: sim.perGuest, ratioPct: sim.ratioPct }
     g.credit = { ...g.credit, limit: sim.creditLimit }
-    return cashFlow(data.budget, g, tm)
-  }, [data.budget, f, sim, tm])
+    const draft = { ...data, budget: structuredClone(data.budget), finance: g }
+    syncGuestItem(draft)
+    return {
+      simFlow: cashFlow(draft.budget, financeForFlow(draft, tm), tm),
+      impact: guestImpact(draft),
+      simExpected: budgetTotals(draft.budget).expected,
+    }
+  }, [data, f, sim, tm])
 
   function applySim() {
     update((d) => {
@@ -216,7 +222,7 @@ export function FundsDetail({ data, update, toast }: ViewProps) {
         </div>
         {/* 모바일: 달마다 한 줄 (가로 스크롤 표 대신) */}
         <ul className="divide-y border-y sm:hidden">
-          <li className="flex items-center justify-between gap-3 bg-muted/40 px-3 py-2 text-sm"><span className="num">{flowLabel(f.startMonth)} 현재 보유</span><b className="num">{fmtWon(f.startCash)}</b></li>
+          <li className="flex items-center justify-between gap-3 bg-muted/40 px-3 py-2 text-sm"><span className="num">{flowLabel(f.startMonth)} 시작 잔액</span><b className="num">{fmtWon(f.startCash)}</b></li>
           {flow.rows.map((r) => {
             const plus = r.savings + r.gift + r.loanIn
             const minus = r.outflow + r.repay
@@ -238,7 +244,7 @@ export function FundsDetail({ data, update, toast }: ViewProps) {
               <tr>{['월', '모일 돈 누적', '저축', '축의금', '받은 대출', '낼 돈·할부', '갚는 돈·이자', '결혼 후 부담', '현금 잔액', '남은 부채', ''].map((h, i) => <th key={i} className={cn('px-3 py-2 font-semibold whitespace-nowrap', i > 0 && i < 10 && 'text-right')}>{h}</th>)}</tr>
             </thead>
             <tbody className="num">
-              <tr className="border-t bg-muted/30"><td className="px-3 py-2 whitespace-nowrap">{flowLabel(f.startMonth)} (현재)</td><td className="px-3 py-2 text-right">{fmtWon(secured[0]?.cumulative)}</td><td colSpan={6} className="px-3 py-2 text-sm text-muted-foreground">보유 자금</td><td className="px-3 py-2 text-right font-bold">{fmtWon(f.startCash)}</td><td className="px-3 py-2 text-right">—</td><td /></tr>
+              <tr className="border-t bg-muted/30"><td className="px-3 py-2 whitespace-nowrap">{flowLabel(f.startMonth)} (시작)</td><td className="px-3 py-2 text-right">{fmtWon(secured[0]?.cumulative)}</td><td colSpan={6} className="px-3 py-2 text-sm text-muted-foreground">보유 자금</td><td className="px-3 py-2 text-right font-bold">{fmtWon(f.startCash)}</td><td className="px-3 py-2 text-right">—</td><td /></tr>
               {flow.rows.map((r) => {
                 const sec = secured.find((s) => s.month === r.month)
                 const c = (v: number) => (v ? fmtWon(v) : '—')
@@ -273,7 +279,7 @@ export function FundsDetail({ data, update, toast }: ViewProps) {
         </>}>
         <div className="grid grid-cols-1 gap-x-3 gap-y-4 @md:grid-cols-2 @3xl:grid-cols-3">
           <MoneyInput label="전체 목표 예산" value={sim.targetTotal} onChange={(v) => setSim({ ...sim, targetTotal: v })} onValidity={simOk('t')} />
-          <MoneyInput label="지금 가진 돈" value={sim.startCash} onChange={(v) => setSim({ ...sim, startCash: v })} onValidity={simOk('c')} />
+          <MoneyInput label="처음 가진 돈" value={sim.startCash} onChange={(v) => setSim({ ...sim, startCash: v })} onValidity={simOk('c')} />
           <IntInput label="저축 기간" {...RANGES.savingMonths} value={sim.savingMonths} onChange={(v) => setSim({ ...sim, savingMonths: v })} onValidity={simOk('m')} />
           <MoneyInput label="신랑 월 저축액" value={sim.groom} onChange={(v) => setSim({ ...sim, groom: v })} onValidity={simOk('g')} />
           <MoneyInput label="신부 월 저축액" value={sim.bride} onChange={(v) => setSim({ ...sim, bride: v })} onValidity={simOk('b')} />
@@ -294,20 +300,21 @@ export function FundsDetail({ data, update, toast }: ViewProps) {
           </div>
         )}
         {simHeadline}
+        <GuestImpact impact={impact} />
         <div className="grid grid-cols-1 gap-3 @md:grid-cols-2 @4xl:grid-cols-4">
           <Result label="결혼식 전 확보 예정" value={fmtWon(simResult.preWedding)} hint={`보유 + 저축 ${fmtWon(simResult.savingsTotal)}`} />
           <Result label="축의금 포함 확보 예정" value={fmtWon(simResult.withGift)} hint={`예상 축의금 ${fmtWon(simResult.gift)} (확정 아님)`} />
           <Result label="축의금 받기 전 모자라는 돈" value={fmtWon(simFlow.preGiftShortfall)} tone={simFlow.preGiftShortfall ? 'warn' : 'good'}
-            hint={<>결제 일정 기준{simFlow.preGiftShortfall ? ` · 최저 ${monthText(simFlow.preGiftLow.month)}` : ''} · 모두 미리 낼 때 {fmtWon(simResult.preGiftShortfallWorst)}
+            hint={<>결제 일정 기준{simFlow.preGiftShortfall ? ` · 최저 ${monthText(simFlow.preGiftLow.month)}` : ''} · 목표액을 모두 미리 낼 때 {fmtWon(simResult.preGiftShortfallWorst)}
               <OverLimitNote need={simFlow.preGiftShortfall} limit={sim.creditLimit} /></>} />
           <Result label="목표 예산을 다 쓸 때 모자라는 돈 (가정)" value={fmtWon(simResult.finalShortfall)} hint="목표 예산 − 축의금 포함 확보 예정" />
-          <Result label="추가로 필요한 월 저축" value={fmtWon(simResult.extraMonthlySaving)} hint={`대출 없이 메우려면 · ${sim.savingMonths || 0}개월`} />
+          <Result label="목표 예산 기준 추가 월 저축" value={fmtWon(simResult.extraMonthlySaving)} hint={`대출 없이 메우려면 · ${sim.savingMonths || 0}개월`} />
           <Result label="대출·할부가 필요한 금액 (가정)" value={fmtWon(simResult.financingNeeded)}
             hint={simResult.overLimit ? `한도 ${fmtWon(sim.creditLimit)}보다 ${fmtWon(simResult.overLimit)} 많아요` : `한도 ${fmtWon(sim.creditLimit)} 이내 · 최대 가용 ${fmtWon(simResult.maxAvailable)}`} />
           <Result label="예상 부채 상환 완료" value={simResult.repayment.endMonth ? longMonth(simResult.repayment.endMonth) : simResult.financingNeeded ? '기간 내 불가' : '해당 없음'}
             tone={simResult.repayment.endMonth && simResult.repayment.endMonth > f.repayment.goalMonth ? 'warn' : undefined}
             hint={`${longMonth(f.repayment.startMonth)}부터 월 ${fmtWon(capacity)} · 목표 ${longMonth(f.repayment.goalMonth)}`} />
-          <Result label="현재 항목 기준 예상 총지출" value={fmtWon(totals.expected)} hint={`목표 예산과 별개 (${L.wedding} 합계)`} />
+          <Result label="하객 수 반영 예상 비용" value={fmtWon(simExpected)} hint={`저축과 축의금 반영 후 부족액 ${fmtWon(simFlow.finalShortfall)}`} />
         </div>
         {simResult.repayment.rows.length > 0 && (
           <div className="overflow-x-auto rounded-lg border">
@@ -349,7 +356,7 @@ export function FundsDetail({ data, update, toast }: ViewProps) {
       <EntitySheet<FinanceData> open={editSettings === 'saving'} onOpenChange={(o) => !o && setEditSettings(null)} value={f} startInEdit title="가진 돈·저축 목표 수정" view={null}
         edit={(d, set, valid) => <div className="grid gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
-            <MoneyInput label="지금 두 사람이 가진 돈" value={d.startCash} onChange={(v) => set((x) => ({ ...x, startCash: v }))} onValidity={valid('c')} />
+            <MoneyInput label="두 사람이 처음 가진 돈" value={d.startCash} onChange={(v) => set((x) => ({ ...x, startCash: v }))} onValidity={valid('c')} />
             <p className="mt-1 flex items-center gap-0.5 text-[13px] text-muted-foreground">결제를 ‘냈어요’로 기록하면 자동으로 빠져요<InfoTip className="-my-1" label="가진 돈 자동 조정 설명">가진 돈 기준 달 안이나 그 전에 낸 결제는 그만큼 가진 돈에서 빼요(다시 안 냄으로 바꾸거나 삭제하면 더해요). 기준 달 이후에 낸 결제는 월별 자금 흐름에서 빼므로 가진 돈은 그대로예요. 직접 수정한 가진 돈은 건드리지 않아요.</InfoTip></p>
           </div>
           <MonthSelect label="가진 돈 기준 달" value={d.startMonth} onChange={(v) => set((x) => ({ ...x, startMonth: v }))} />

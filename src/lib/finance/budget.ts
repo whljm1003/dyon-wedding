@@ -121,7 +121,13 @@ export interface BudgetTotals {
   shares: { id: string; name: string; amount: number; pct: number }[]
 }
 
-export function budgetTotals(budget: BudgetData): BudgetTotals {
+export function expenseBudget(budget: BudgetData): BudgetData {
+  if (!budget.separateDeposit) return budget
+  return { ...budget, items: budget.items.filter(i => i.linked !== 'homeOwnShare') }
+}
+
+export function budgetTotals(source: BudgetData): BudgetTotals {
+  const budget = expenseBudget(source)
   const groups = groupItems(budget)
   const cats = [...budget.categories].sort((a, b) => a.order - b.order)
   const known = new Set(cats.map((c) => c.id))

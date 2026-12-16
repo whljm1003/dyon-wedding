@@ -2,7 +2,7 @@ import { addMonths, monthOf, monthRange } from '../months'
 import { isBlank, won } from '../money'
 import type { BudgetItem, FinanceData, Payer, PlannerData } from '../types'
 import { homeItem, homePlan } from '../home'
-import { itemAmounts } from './budget'
+import { expenseBudget, itemAmounts } from './budget'
 import { cashFlow, type CashFlowResult } from './cashflow'
 import { giftSummary, personTarget, savingMonths } from './funds'
 import { cashOutflows, installmentSchedule, isInstallment, paymentDate } from './payments'
@@ -139,12 +139,12 @@ export function moneySummary(d: Pick<PlannerData, 'budget' | 'finance' | 'homeFu
   const f = d.finance
   const tm = monthOf(today)
   const sm = f.startMonth
-  const house = homeItem(d)
+  const house = d.budget.separateDeposit ? undefined : homeItem(d)
   const hp = homePlan(d.homeFund)
 
   // 쓴 돈·앞으로 쓸 돈: 결제(할부는 납부월별) 중 낸 것으로 날짜가 오늘 달 이전(또는 날짜 없음)이면 쓴 돈
   let spent = zero(), future = zero(), houseSpent = 0
-  for (const item of d.budget.items) {
+  for (const item of expenseBudget(d.budget).items) {
     const m = itemMoney(item, item === house ? hp.holder : undefined, tm)
     spent = add(spent, m.spent)
     future = add(future, m.future)
@@ -167,7 +167,7 @@ export function moneySummary(d: Pick<PlannerData, 'budget' | 'finance' | 'homeFu
     cash = sub(cash, splitByPayer(o.amount, p?.paidBy))
   }
   // 신혼집용: 마련한 자기부담금 중 아직 안 낸 것 (가진 사람 몫)
-  const homeCash = hp.ready ? splitByPayer(Math.max(0, hp.own - houseSpent), hp.holder) : zero()
+  const homeCash = !d.budget.separateDeposit && hp.ready ? splitByPayer(Math.max(0, hp.own - houseSpent), hp.holder) : zero()
 
   const g = giftSummary(f)
   const collected = add(add(cash, homeCash), spent)
@@ -206,7 +206,7 @@ export function financeForFlow(d: Pick<PlannerData, 'budget' | 'finance' | 'home
   const hp = homePlan(d.homeFund)
   const plan = new Set(savingMonths(f))
   const extra = f.savings.filter((s) => !isBlank(s.actual) && s.month >= sm && s.month <= tm && !plan.has(s.month)).reduce((t, x) => t + won(x.actual), 0)
-  const houseStart = hp.ready ? Math.max(0, hp.own - houseAbsorbed(d, sm)) : 0
+  const houseStart = !d.budget.separateDeposit && hp.ready ? Math.max(0, hp.own - houseAbsorbed(d, sm)) : 0
   return { ...f, startCash: won(f.startCash) + houseStart + extra }
 }
 

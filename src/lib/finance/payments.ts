@@ -1,6 +1,6 @@
 import { addMonths, monthOf } from '../months'
 import type { BudgetData, BudgetItem, Payment } from '../types'
-import { itemAmounts, paymentAmount } from './budget'
+import { expenseBudget, itemAmounts, paymentAmount } from './budget'
 
 /**
  * 할부 일정: 총액을 개월 수로 나눈 정수 월 납부액. 나머지는 첫 달에 더한다.
@@ -60,7 +60,7 @@ export function cashOutflows(budget: BudgetData, opt: CashOutOptions): CashOut[]
   const wedMonth = monthOf(opt.weddingDate)
   const first = addMonths(opt.startMonth, 1)
   const out: CashOut[] = []
-  for (const item of budget.items) {
+  for (const item of expenseBudget(budget).items) {
     const a = itemAmounts(item)
     if (a.excluded) continue
     for (const p of item.payments ?? []) out.push(...paymentOutflows(item, p, wedMonth, opt.startMonth, first))
@@ -111,12 +111,12 @@ export function upcomingPayments(budget: BudgetData, today: string, days = 30): 
 export const paymentsInMonth = (budget: BudgetData, month: string) => listPayments(budget).filter((x) => monthOf(x.date) === month)
 
 /** 지금까지 결제 완료한 총액 (할부도 총액) */
-export const totalPaid = (budget: BudgetData) => budget.items.reduce((s, it) => s + itemAmounts(it).paid, 0)
+export const totalPaid = (budget: BudgetData) => expenseBudget(budget).items.reduce((s, it) => s + itemAmounts(it).paid, 0)
 
 /** 결제 완료한 할부 중 기준월 이후 남은 납부액 합계 */
 export function remainingInstallments(budget: BudgetData, asOfMonth: string): number {
   let s = 0
-  for (const it of budget.items) for (const p of it.payments ?? []) if (p.paid && isInstallment(p)) s += installmentProgress(p, asOfMonth).left
+  for (const it of expenseBudget(budget).items) for (const p of it.payments ?? []) if (p.paid && isInstallment(p)) s += installmentProgress(p, asOfMonth).left
   return s
 }
 
@@ -129,7 +129,7 @@ export interface UndatedRemaining { item: BudgetItem; kind: string; amount: numb
  */
 export function undatedRemaining(budget: BudgetData): UndatedRemaining[] {
   const out: UndatedRemaining[] = []
-  for (const item of budget.items) {
+  for (const item of expenseBudget(budget).items) {
     const a = itemAmounts(item)
     if (!a.confirmed || a.excluded || a.remaining <= 0) continue
     const dated = (item.payments ?? []).filter((p) => !p.paid && p.dueDate).reduce((s, p) => s + paymentAmount(p), 0)
