@@ -28,8 +28,11 @@ jobs:
       # (오너 표 재현 테스트는 개인 금액 파일이 필요해 CI에서는 건너뜀)
       - name: Test
         run: npm test
-      - name: Build
-        run: npm run build
+
+      # 앱별 빌드. package.json이 없는(아직 빈) 앱은 건너뛴다.
+      # VITE_ 값은 공개 번들에 들어갈 수 있으므로 Secrets는 쓰는 앱의 단계에만 넣는다.
+      - name: Build planner
+        run: npm run build -w apps/planner
         env:
           # 저장소 Settings > Secrets and variables > Actions 에 등록한 값
           VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
@@ -37,11 +40,26 @@ jobs:
           VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
           VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
           VITE_LOGIN_EMAIL: ${{ secrets.VITE_LOGIN_EMAIL }}
-          VITE_BASE: /${{ github.event.repository.name }}/
+      - name: Build invitation
+        if: hashFiles('apps/invitation/package.json') != ''
+        run: npm run build -w apps/invitation
+      - name: Build qr
+        if: hashFiles('apps/qr/package.json') != ''
+        run: npm run build -w apps/qr
+
+      # 앱별 dist를 한 사이트로 모은다: _site/planner, _site/invitation, _site/qr
+      - name: Collect site
+        run: |
+          mkdir -p _site
+          cp site/index.html _site/
+          for dist in apps/*/dist; do
+            cp -R "$dist" "_site/$(basename "$(dirname "$dist")")"
+          done
+          test -f _site/planner/index.html
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: dist
+          path: _site
 
   deploy:
     needs: build

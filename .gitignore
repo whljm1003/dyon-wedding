@@ -1,5 +1,7 @@
 node_modules
 dist
+# Pages 배포용으로 앱별 빌드 결과를 모으는 폴더
+_site
 .env
 .env.local
 .DS_Store

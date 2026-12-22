@@ -2,6 +2,7 @@
 
 두 사람이 함께 쓰는 2027 야외 웨딩·신혼집 준비 플래너입니다.
 React + Vite, Firebase(Firestore·Authentication), GitHub Pages(GitHub Actions)로 동작합니다.
+모노레포의 `apps/planner`이며, 아래 명령은 모두 이 폴더에서 실행합니다(전체 구조는 루트 [README](../../README.md)).
 UI는 Tailwind CSS v4 + shadcn/ui(Radix) 컴포넌트를 씁니다(`src/components/ui`, 테마 색은 `src/index.css`).
 
 ## 구조
@@ -43,7 +44,7 @@ src/
 
 ```bash
 cp .env.example .env.local   # 값 채우기
-npm install
+npm install                  # 패키지는 루트 node_modules에 설치됨
 npm run dev
 ```
 
@@ -125,7 +126,7 @@ npx vite-node scripts/ui-audit-fixture.ts -- restore /tmp/seed.json
 2. **Settings → Pages → Build and deployment → Source: GitHub Actions**
 3. `main` 브랜치에 push하면 `.github/workflows/deploy.yml`이 빌드·배포합니다.
    (Secrets를 나중에 등록했다면 Actions 탭에서 워크플로를 **Re-run** 하세요.)
-4. 주소: `https://<GitHub 아이디>.github.io/wedding-planner/`
+4. 주소: `https://<GitHub 아이디>.github.io/dyon-wedding/planner/`
 
 > Firebase 웹 설정값(apiKey 등)은 원래 브라우저에 노출되는 값이라 비밀이 아닙니다.
 > 실제 보호는 **비밀번호 + Firestore 보안 규칙**이 담당합니다.
@@ -137,5 +138,5 @@ Firebase 콘솔 → Authentication → 사용자에서 공용 계정을 삭제�
 
 ## 도메인 연결 (나중에)
 
-커스텀 도메인을 쓰면 `vite.config.ts`의 base를 `'/'`로 바꾸고(또는 워크플로의 `VITE_BASE: /`),
+커스텀 도메인을 쓰면 `vite.config.ts`의 base를 `'/planner/'`로 바꾸고(또는 워크플로의 planner 빌드 단계에 `VITE_BASE: /planner/` 추가),
 Firebase 승인된 도메인에 새 도메인을 추가하세요.
