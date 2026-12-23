@@ -1,0 +1,13 @@
+body { margin: 0; background: #fff; color: #111; font: 16px/1.6 system-ui, 'Apple SD Gothic Neo', sans-serif; word-break: keep-all; }
+.chooser { max-width: 980px; margin: 0 auto; padding: 40px 20px 56px; }
+.chooser h1 { margin: 0 0 8px; font-size: 28px; line-height: 1.35; letter-spacing: -0.02em; }
+.chooser > p { margin: 0; color: #555; }
+.chooser ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 36px 16px; margin: 32px 0; padding: 0; list-style: none; }
+.chooser li a { display: block; color: inherit; text-decoration: none; }
+.chooser strong { display: block; margin-top: 12px; font-size: 18px; }
+.chooser span { display: block; margin-top: 2px; color: #555; font-size: 15px; line-height: 1.5; }
+/* 실제 첫 화면을 작게 줄여 보여 준다 */
+.shot { position: relative; aspect-ratio: 390 / 780; overflow: hidden; border: 1px solid #bbb; }
+.shot iframe { position: absolute; top: 0; left: 0; width: 390px; height: 780px; border: 0; transform-origin: 0 0; pointer-events: none; }
+.chooser a:focus-visible { outline: 3px solid #111; outline-offset: 4px; }
+@media (min-width: 760px) { .chooser ul { grid-template-columns: repeat(4, minmax(0, 1fr)); } }

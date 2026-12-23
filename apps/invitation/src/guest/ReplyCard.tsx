@@ -1,9 +1,10 @@
 import { useId, useState, type FormEvent } from 'react'
 import { SIDE_LABEL, SIDES, type Content, type Reply } from '../lib/content'
 import { daysLeft } from '../lib/dates'
-import { getStore, randomId } from '../lib/store'
+import { getStore, isTrial, randomId } from '../lib/store'
 
-const KEY = 'invitation.reply'
+// 시안에서 눌러 본 답장을 진짜 청첩장이 '이미 보낸 답장'으로 알지 않게 따로 기억한다
+const KEY = isTrial ? 'invitation.reply.trial' : 'invitation.reply'
 interface Sent { id: string; reply: Reply | null }
 
 /** 보낸 답장을 이 휴대폰에 기억해 두면 나중에 고칠 수 있다 */

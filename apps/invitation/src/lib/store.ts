@@ -47,9 +47,13 @@ export const jpeg = (bytes: Uint8Array) => new Blob([bytes as BlobPart], { type:
 /** Firebase 설정이 없는 개발 서버에서는 이 브라우저에만 저장하는 체험용 저장소를 쓴다 */
 export const isDemo = import.meta.env.DEV && !import.meta.env.VITE_FIREBASE_API_KEY
 
+/** 디자인 시안(designs/)을 보는 중. 여기서 누른 것은 실제로 저장하지 않는다 */
+export const isTrial = Boolean(globalThis.location?.pathname.includes('/designs/'))
+
 let loading: Promise<Store> | undefined
 export function getStore(): Promise<Store> {
-  return (loading ??= import.meta.env.DEV && isDemo
-    ? import('./store.demo').then((m) => m.demoStore)
-    : import('./store.firebase').then((m) => m.firebaseStore))
+  return (loading ??= (async () => {
+    const real = import.meta.env.DEV && isDemo ? (await import('./store.demo')).demoStore : (await import('./store.firebase')).firebaseStore
+    return isTrial ? (await import('./store.trial')).trialStore(real) : real
+  })())
 }

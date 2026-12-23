@@ -11,8 +11,8 @@ import type { Box } from './paint'
 import { ReplyCard } from './ReplyCard'
 import { AlbumLink, Closing, Contacts, Gifts, Place, usePhotos, When } from './sections'
 
-export function Invitation({ content: c }: { content: Content }) {
-  const [phase, setPhase] = useState<'sealed' | 'opening' | 'open'>('sealed')
+export function Invitation({ content: c, still = false }: { content: Content; /** 봉투 없이 펼친 모습만 보인다(시안 고르기 화면의 작은 그림) */ still?: boolean }) {
+  const [phase, setPhase] = useState<'sealed' | 'opening' | 'open'>(still ? 'open' : 'sealed')
   const guest = useMemo(() => recipient(new URLSearchParams(location.search).get('to')), [])
   const front = useRef<HTMLCanvasElement>(null)
   const back = useRef<HTMLCanvasElement>(null)
@@ -23,7 +23,7 @@ export function Invitation({ content: c }: { content: Content }) {
   // 봉투가 닫혀 있는 동안에는 뒤의 내용을 스크롤하거나 탭으로 옮겨 갈 수 없게 한다
   useEffect(() => {
     if (phase === 'open') {
-      letter.current?.focus({ preventScroll: true })
+      if (!still) letter.current?.focus({ preventScroll: true })
       return
     }
     history.scrollRestoration = 'manual'
@@ -35,7 +35,7 @@ export function Invitation({ content: c }: { content: Content }) {
       page.inert = false
       document.documentElement.classList.remove('locked')
     }
-  }, [phase])
+  }, [phase, still])
 
   const onTorn = useCallback((b: Box) => {
     box.current = b

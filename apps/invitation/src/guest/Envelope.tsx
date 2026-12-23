@@ -1,5 +1,5 @@
 import { useEffect, useRef, type RefObject } from 'react'
-import { createPainter, FONTS, stampPicture, type Box, type EnvelopeText } from './paint'
+import { CLASSIC, createPainter, fonts, stampPicture, type Box, type EnvelopeText, type Look } from './paint'
 import { createTearSound } from './tearSound'
 
 const START = 30 // 처음부터 살짝 뜯겨 있는 귀퉁이(px)
@@ -11,7 +11,7 @@ export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
  * 봉인된 봉투. 윗부분을 손가락으로 그으면 그은 만큼 뜯기고, 손을 떼도 뜯긴 자리는 그대로 남는다.
  * 끌기 어려운 사람과 키보드 사용자를 위해 '봉투 열기' 단추를 함께 둔다.
  */
-export function Envelope({ text, picture, sound, front, back, sealed, onTorn }: {
+export function Envelope({ text, picture, sound, front, back, sealed, look = CLASSIC, onTorn }: {
   text: EnvelopeText
   /** 우표에 넣을 사진. 늦게 도착하면 그때 다시 그린다 */
   picture: Blob | undefined
@@ -20,6 +20,7 @@ export function Envelope({ text, picture, sound, front, back, sealed, onTorn }: 
   back: RefObject<HTMLCanvasElement>
   /** 다 뜯은 뒤에는 단추를 치우고 띠가 떨어지는 모습만 이어 그린다 */
   sealed: boolean
+  look?: Look
   onTorn: (box: Box) => void
 }) {
   const hit = useRef<HTMLDivElement>(null)
@@ -39,7 +40,7 @@ export function Envelope({ text, picture, sound, front, back, sealed, onTorn }: 
 
   useEffect(() => {
     const el = hit.current!
-    const paint = () => createPainter(front.current!, back.current!, { to, from, date }, stamp.current)
+    const paint = () => createPainter(front.current!, back.current!, { to, from, date }, stamp.current, look)
     let painter = paint()
     let alive = true
     let shown = START
@@ -81,7 +82,7 @@ export function Envelope({ text, picture, sound, front, back, sealed, onTorn }: 
       else repaint()
     }
     // 글꼴을 받은 뒤 다시 그린다. 못 받으면 기본 글꼴 그대로 둔다
-    Promise.all(FONTS.map((f) => document.fonts.load(f, `${to}${from}0123456789.`))).then(redraw.current).catch(() => {})
+    Promise.all(fonts(look).map((f) => document.fonts.load(f, `${to}${from}0123456789.`))).then(redraw.current).catch(() => {})
 
     const loop = (now: number) => {
       const w = painter.box.w
@@ -155,7 +156,7 @@ export function Envelope({ text, picture, sound, front, back, sealed, onTorn }: 
       el.removeEventListener('pointercancel', up)
       audio?.close()
     }
-  }, [to, from, date, sound, front, back])
+  }, [to, from, date, sound, front, back, look])
 
   return (
     <div hidden={!sealed}>

@@ -1,0 +1,8 @@
+/* 2. 흑백 사진집: guest.css 그대로에 글꼴과 사진 위 그늘만 더한다 */
+@import '@fontsource/noto-serif-kr/200.css';
+@import '@fontsource/noto-serif-kr/300.css';
+@import '@fontsource/noto-serif-kr/500.css';
+
+/* 글자가 놓이는 위아래를 어둡게 눌러, 밝은 사진 위에서도 읽히게 한다 */
+html.d2 .letter[data-photo='true'] .sheet-photo::after { content: ''; position: absolute; inset: 0; background: linear-gradient(rgb(0 0 0 / 0.55), transparent 33%, transparent 66%, rgb(0 0 0 / 0.8)); }
+html.d2 .names span + span { justify-self: end; }

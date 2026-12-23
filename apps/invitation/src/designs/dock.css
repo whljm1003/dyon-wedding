@@ -1,0 +1,10 @@
+/* 시안 사이를 오가는 아래쪽 줄. 시안마다 글꼴이 달라서 휴대폰 기본 글꼴을 쓴다 */
+.dock { position: fixed; z-index: 9; right: 0; bottom: 0; left: 0; display: flex; align-items: center; height: 48px; padding: 0 6px 0 16px; background: #fff; color: #111; border-top: 1px solid #111; font: 500 15px/1 system-ui, sans-serif; letter-spacing: 0; }
+.dock strong { flex: 1; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dock a { display: grid; place-items: center; min-width: 40px; height: 47px; padding: 0 6px; color: #111; text-decoration: none; }
+.dock a[aria-current] { background: #111; color: #fff; }
+.docked body { padding-bottom: 48px; }
+.docked .seal-help { bottom: calc(5svh + 48px); }
+html.still { --dock: 0px; }
+.still body { overflow: hidden; }
+.still .enclosed { display: none; }

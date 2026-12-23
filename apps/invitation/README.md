@@ -8,9 +8,10 @@
 | 받는 분 이름을 적은 청첩장 | `/dyon-wedding/invitation/?to=홍길동` | 하객 |
 | 사진 모으기 | `/dyon-wedding/invitation/album/?k=<열쇠>` | QR을 찍은 사람 |
 | 관리 | `/dyon-wedding/invitation/admin/` | 신랑·신부 (플래너와 같은 비밀번호) |
+| 디자인 시안 4개 (고르면 지움) | `/dyon-wedding/invitation/designs/` | 신랑·신부 |
 
 **이 저장소와 배포된 파일은 공개입니다.** 이름·계좌·전화번호·사진은 코드에 넣지 않고 관리 화면에서 입력합니다(Firestore에 저장).
-코드에 있는 이몽룡·성춘향은 화면 확인용 가짜 내용(`src/lib/sample.ts`)이고, `src/lib/sample/`의 사진과 영상은 Codex로 만든 가상의 인물입니다. 둘 다 배포본에는 들어가지 않습니다.
+코드에 있는 이몽룡·성춘향은 화면 확인용 가짜 내용(`src/lib/sample.ts`)이고, `src/lib/sample/`의 사진과 영상은 Codex로 만든 가상의 인물입니다. 하객용 화면에는 둘 다 나오지 않고, 디자인 시안에서만 사진 자리가 비어 있을 때 가상 인물 사진을 씁니다. 시안에서 보낸 답장은 저장되지 않습니다.
 
 ## 바로 체험하기
 
@@ -47,6 +48,7 @@ npm run dev:invitation   # http://localhost:5174/ , /admin/
 ```
 index.html, album/, admin/   # 화면별 HTML (하객은 관리 화면 코드를 받지 않음)
 src/
+  designs/  # 디자인 시안 4개와 목록. 하나를 고르면 guest/로 옮기고 lib/store.trial.ts, lib/sample/thumb/와 함께 지운다
   guest/    # 청첩장: Envelope(뜯기), paint(봉투 그리기), openLetter(편지 펼치기), Gallery(흑백 사진집), Film(동영상), sections, ReplyCard
   album/    # QR 사진 모으기
   admin/    # 내용 편집, 참석 답장, 보낼 주소, QR 카드

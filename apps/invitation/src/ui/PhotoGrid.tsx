@@ -4,9 +4,10 @@ import { getStore, type Photo, type Shelf } from '../lib/store'
 
 type Action = (photo: Photo, close: () => void) => ReactNode
 
-export function useBlobUrl(blob: Blob) {
+export function useBlobUrl(blob: Blob | undefined) {
   const [url, setUrl] = useState('')
   useEffect(() => {
+    if (!blob) return
     const u = URL.createObjectURL(blob)
     setUrl(u)
     return () => URL.revokeObjectURL(u)
@@ -15,18 +16,19 @@ export function useBlobUrl(blob: Blob) {
 }
 
 /** 큰 사진을 받아 온다. 받는 동안과 실패했을 때는 작은 미리보기를 쓴다. */
-export function useFull(shelf: Shelf, photo: Photo, wanted: boolean) {
+export function useFull(shelf: Shelf, photo: Photo | undefined, wanted: boolean) {
+  const id = photo?.id
   const [full, setFull] = useState<{ id: string; blob: Blob | null } | null>(null)
   useEffect(() => {
-    if (!wanted) return
+    if (!wanted || !id) return
     let live = true
-    getStore().then((s) => s.getFull(shelf, photo.id)).then(
-      (blob) => { if (live) setFull({ id: photo.id, blob }) },
-      (e) => { console.error(e); if (live) setFull({ id: photo.id, blob: null }) },
+    getStore().then((s) => s.getFull(shelf, id)).then(
+      (blob) => { if (live) setFull({ id, blob }) },
+      (e) => { console.error(e); if (live) setFull({ id, blob: null }) },
     )
     return () => { live = false }
-  }, [shelf, photo.id, wanted])
-  const mine = full?.id === photo.id ? full : null
+  }, [shelf, id, wanted])
+  const mine = full && full.id === id ? full : null
   return { blob: mine?.blob ?? null, failed: mine !== null && mine.blob === null }
 }
 

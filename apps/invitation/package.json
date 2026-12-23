@@ -22,7 +22,10 @@
   "dependencies": {
     "@fontsource/gowun-batang": "^5.3.1",
     "@fontsource/gowun-dodum": "^5.3.1",
+    "@fontsource/hahmlet": "^5.3.1",
     "@fontsource/nanum-brush-script": "^5.3.1",
+    "@fontsource/nanum-myeongjo": "^5.3.1",
+    "@fontsource/noto-serif-kr": "^5.3.2",
     "@fontsource/song-myung": "^5.3.2",
     "fflate": "^0.8.4",
     "firebase": "^11.10.0",

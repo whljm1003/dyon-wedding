@@ -11,13 +11,20 @@ export interface Box {
   tear: number
 }
 
-const GREEN = '#2b4136'
-const IVORY = '#f1ede1'
-const FIBER = '#e6dfcc'
+/** 봉투의 색과 활자. 색은 뒤에 투명도를 붙이므로 여섯 자리로 적는다 */
+export interface Look {
+  cover: string
+  ink: string
+  /** 찢긴 자리에 보이는 종이 속살 */
+  fiber: string
+  type: string
+  /** 활판으로 찍은 듯한 두 줄 테두리 */
+  frame: boolean
+}
+export const CLASSIC: Look = { cover: '#2b4136', ink: '#f1ede1', fiber: '#e6dfcc', type: '"Song Myung", serif', frame: true }
 const PEN = '"Nanum Brush Script", cursive'
-const TYPE = '"Song Myung", serif'
 /** 그림에 쓰는 글꼴. 받은 뒤에 다시 그려야 한다 */
-export const FONTS = [`40px ${PEN}`, `40px ${TYPE}`]
+export const fonts = (l: Look) => [`40px ${PEN}`, `500 40px ${l.type}`]
 
 export function envelopeBox(vw: number, vh: number): Box {
   const w = Math.round(Math.min(vw - 32, 480, vh * 0.8))
@@ -79,22 +86,22 @@ export async function stampPicture(photo: Blob): Promise<HTMLCanvasElement> {
   }
 }
 
-function stamp(ctx: CanvasRenderingContext2D, x: number, y: number, u: number, picture: HTMLCanvasElement | null) {
+function stamp(ctx: CanvasRenderingContext2D, x: number, y: number, u: number, picture: HTMLCanvasElement | null, l: Look) {
   const w = 58 * u
   const h = 70 * u
   ctx.save()
   ctx.translate(x, y)
-  ctx.fillStyle = IVORY
+  ctx.fillStyle = l.ink
   ctx.fillRect(0, 0, w, h)
   // 우표 톱니: 가장자리를 봉투 색 반원으로 파낸다
-  ctx.fillStyle = GREEN
+  ctx.fillStyle = l.cover
   const bite = (cx: number, cy: number) => { ctx.beginPath(); ctx.arc(cx, cy, 1.8 * u, 0, 7); ctx.fill() }
   for (let i = 0; i <= 10; i++) { bite((w * i) / 10, 0); bite((w * i) / 10, h) }
   for (let i = 0; i <= 12; i++) { bite(0, (h * i) / 12); bite(w, (h * i) / 12) }
   const m = 6 * u
   if (picture) ctx.drawImage(picture, m, m, w - 2 * m, h - 2 * m)
   else {
-    ctx.strokeStyle = GREEN
+    ctx.strokeStyle = l.cover
     ctx.lineWidth = 0.45 * u
     ctx.strokeRect(m, m, w - 2 * m, h - 2 * m)
     ctx.beginPath(); ctx.rect(m, m, w - 2 * m, h - 2 * m); ctx.clip()
@@ -103,12 +110,12 @@ function stamp(ctx: CanvasRenderingContext2D, x: number, y: number, u: number, p
   ctx.restore()
 }
 
-function postmark(ctx: CanvasRenderingContext2D, cx: number, cy: number, u: number, date: string) {
+function postmark(ctx: CanvasRenderingContext2D, cx: number, cy: number, u: number, date: string, l: Look) {
   ctx.save()
   ctx.translate(cx, cy)
   ctx.rotate(-0.16)
   ctx.globalAlpha = 0.86
-  ctx.strokeStyle = ctx.fillStyle = IVORY
+  ctx.strokeStyle = ctx.fillStyle = l.ink
   ctx.lineWidth = 1.1 * u
   for (const r of [27, 23.5]) { ctx.beginPath(); ctx.arc(0, 0, r * u, 0, 7); ctx.stroke() }
   for (let i = 0; i < 5; i++) {
@@ -120,16 +127,16 @@ function postmark(ctx: CanvasRenderingContext2D, cx: number, cy: number, u: numb
   }
   ctx.textAlign = 'center'
   const [y, m, d] = date.split('-').map(Number)
-  ctx.font = `${11.5 * u}px ${TYPE}`
+  ctx.font = `500 ${11.5 * u}px ${l.type}`
   ctx.fillText(`${y}`, 0, -3 * u)
   ctx.fillText(`${m}. ${d}.`, 0, 11 * u)
   ctx.restore()
 }
 
-function cover(b: Box, t: EnvelopeText, dpr: number, picture: HTMLCanvasElement | null) {
+function cover(b: Box, t: EnvelopeText, dpr: number, picture: HTMLCanvasElement | null, l: Look) {
   const { c, ctx } = surface(b.w, b.h, dpr)
   const u = b.w / 358
-  ctx.fillStyle = GREEN
+  ctx.fillStyle = l.cover
   ctx.fillRect(0, 0, b.w, b.h)
   // 결이 가로로 난 고급 편지지(레이드지)
   ctx.fillStyle = 'rgba(255,255,255,.028)'
@@ -145,34 +152,34 @@ function cover(b: Box, t: EnvelopeText, dpr: number, picture: HTMLCanvasElement 
   ctx.fillRect(0, b.h - 1.5, b.w, 1.5)
 
   // 뜯는 선
-  ctx.strokeStyle = 'rgba(241,237,225,.5)'
+  ctx.strokeStyle = `${l.ink}80`
   ctx.lineWidth = 1
   ctx.setLineDash([5 * u, 4 * u])
   ctx.beginPath(); ctx.moveTo(0, b.tear); ctx.lineTo(b.w, b.tear); ctx.stroke()
   ctx.setLineDash([])
 
   // 활판으로 찍은 듯한 두 줄 테두리
-  for (const [gap, width] of [[9, 1.3], [12, 0.5]]) {
-    ctx.strokeStyle = 'rgba(241,237,225,.62)'
+  for (const [gap, width] of l.frame ? [[9, 1.3], [12, 0.5]] : []) {
+    ctx.strokeStyle = `${l.ink}9e`
     ctx.lineWidth = width * u
     ctx.strokeRect(gap * u, b.tear + gap * u, b.w - 2 * gap * u, b.h - b.tear - 2 * gap * u)
   }
 
-  ctx.fillStyle = IVORY
+  ctx.fillStyle = l.ink
   fitText(ctx, t.from, 24 * u, b.w * 0.42)
   ctx.fillText(t.from, 25 * u, b.tear + 37 * u)
-  stamp(ctx, b.w - 82 * u, b.tear + 21 * u, u, picture)
-  postmark(ctx, b.w - 99 * u, b.tear + 72 * u, u, t.date)
+  stamp(ctx, b.w - 82 * u, b.tear + 21 * u, u, picture, l)
+  postmark(ctx, b.w - 99 * u, b.tear + 72 * u, u, t.date, l)
 
   // 받는 분과 우편번호 칸. 칸에는 결혼식 날짜(연월일 여섯 자리)를 적는다
   ctx.textAlign = 'right'
-  ctx.fillStyle = IVORY
+  ctx.fillStyle = l.ink
   fitText(ctx, t.to, 48 * u, b.w * 0.8)
   ctx.fillText(t.to, b.w - 26 * u, b.h - 66 * u)
   const digits = t.date.slice(2).replace(/-/g, '')
   ctx.textAlign = 'center'
-  ctx.font = `${14 * u}px ${TYPE}`
-  ctx.strokeStyle = 'rgba(241,237,225,.8)'
+  ctx.font = `500 ${14 * u}px ${l.type}`
+  ctx.strokeStyle = `${l.ink}cc`
   ctx.lineWidth = 0.9 * u
   for (let i = 0; i < 6; i++) {
     const x = b.w - 26 * u - (6 - i) * 18 * u - (i < 3 ? 7 * u : 0)
@@ -188,7 +195,7 @@ export interface Painter {
   draw(torn: number, lift?: number, fall?: number): void
 }
 
-export function createPainter(front: HTMLCanvasElement, back: HTMLCanvasElement, text: EnvelopeText, picture: HTMLCanvasElement | null): Painter {
+export function createPainter(front: HTMLCanvasElement, back: HTMLCanvasElement, text: EnvelopeText, picture: HTMLCanvasElement | null, l: Look = CLASSIC): Painter {
   const vw = window.innerWidth
   const vh = window.innerHeight
   const dpr = Math.min(window.devicePixelRatio || 1, 2.5)
@@ -199,7 +206,7 @@ export function createPainter(front: HTMLCanvasElement, back: HTMLCanvasElement,
     c.style.width = `${vw}px`
     c.style.height = `${vh}px`
   }
-  const tex = cover(b, text, dpr, picture)
+  const tex = cover(b, text, dpr, picture, l)
   const line = tearLine(b.w, 7)
   const behind = tearLine(b.w, 23)
 
@@ -218,7 +225,7 @@ export function createPainter(front: HTMLCanvasElement, back: HTMLCanvasElement,
     open.ctx.closePath()
   }
   under(0)
-  open.ctx.fillStyle = FIBER
+  open.ctx.fillStyle = l.fiber
   open.ctx.fill()
   under(2.6)
   open.ctx.clip()
@@ -235,7 +242,7 @@ export function createPainter(front: HTMLCanvasElement, back: HTMLCanvasElement,
     strip.ctx.closePath()
   }
   cut(1.5)
-  strip.ctx.fillStyle = FIBER
+  strip.ctx.fillStyle = l.fiber
   strip.ctx.fill()
   cut(-1)
   strip.ctx.clip()
@@ -249,7 +256,7 @@ export function createPainter(front: HTMLCanvasElement, back: HTMLCanvasElement,
   k.shadowColor = 'rgba(25,28,24,.42)'
   k.shadowBlur = 26 * dpr
   k.shadowOffsetY = 12 * dpr
-  k.fillStyle = GREEN
+  k.fillStyle = l.cover
   k.fillRect(3, b.tear + 14, b.w - 6, b.h - b.tear - 16)
   k.restore()
   k.beginPath()
@@ -259,11 +266,11 @@ export function createPainter(front: HTMLCanvasElement, back: HTMLCanvasElement,
   k.lineTo(b.w - 1, b.tear - 9 + lineAt(behind, b.w) * 1.3)
   k.lineTo(b.w - 1, b.h - 2)
   k.closePath()
-  k.fillStyle = IVORY
+  k.fillStyle = l.ink
   k.fill()
   k.clip()
   // 안감: 미색 바탕에 가는 물결선을 겹친 무늬
-  k.strokeStyle = GREEN
+  k.strokeStyle = l.cover
   k.lineWidth = 0.55
   for (let n = 0; n < b.h / 4; n++) {
     k.beginPath()

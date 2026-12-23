@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { copyText } from '../lib/links'
 
-export function CopyButton({ text, label }: { text: string; label: string }) {
+export function CopyButton({ text, label, className = 'button' }: { text: string; label: string; className?: string }) {
   const [result, setResult] = useState('')
   useEffect(() => {
     if (!result) return
@@ -9,7 +9,7 @@ export function CopyButton({ text, label }: { text: string; label: string }) {
     return () => clearTimeout(t)
   }, [result])
   return (
-    <button type="button" className="button" onClick={async () => setResult((await copyText(text)) ? '복사했어요' : '복사하지 못했어요')}>
+    <button type="button" className={className} onClick={async () => setResult((await copyText(text)) ? '복사했어요' : '복사하지 못했어요')}>
       <span aria-live="polite">{result || label}</span>
     </button>
   )
