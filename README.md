@@ -7,7 +7,7 @@
 | 폴더 | 내용 | 주소 |
 | --- | --- | --- |
 | [`apps/planner`](apps/planner/README.md) | 웨딩·신혼집 준비 플래너 (React + Vite, Firebase) | <https://whljm1003.github.io/dyon-wedding/planner/> |
-| [`apps/invitation`](apps/invitation/README.md) | 청첩장 (준비 중) | `/dyon-wedding/invitation/` 예정 |
+| [`apps/invitation`](apps/invitation/README.md) | 봉투를 뜯어 여는 청첩장, 참석 답장, QR 사진 모으기 (React + Vite, Firebase) | <https://whljm1003.github.io/dyon-wedding/invitation/> |
 | [`apps/qr`](apps/qr/README.md) | QR (준비 중) | `/dyon-wedding/qr/` 예정 |
 | [`packages`](packages/README.md) | 앱들이 함께 쓰는 코드 (비어 있음) | - |
 | `site` | 사이트 첫 화면. 플래너로 넘겨 줌 | <https://whljm1003.github.io/dyon-wedding/> |
@@ -19,6 +19,7 @@
 ```bash
 npm install
 npm run dev:planner   # 플래너 개발 서버 (먼저 apps/planner/README.md의 환경변수 설정 필요)
+npm run dev:invitation   # 청첩장 개발 서버 (환경변수가 없으면 체험 상태로 뜸)
 npm test              # 모든 앱 테스트
 npm run build         # 모든 앱 빌드
 ```
@@ -32,7 +33,7 @@ npm run build         # 모든 앱 빌드
 
 ## 앱 추가하기
 
-`apps/invitation`, `apps/qr`은 빌드 단계가 워크플로에 이미 있습니다. 아래만 맞추면 배포됩니다.
+`apps/qr`은 빌드 단계가 워크플로에 이미 있습니다. 아래만 맞추면 배포됩니다.
 
 1. `apps/<앱>/package.json`에 `build` 스크립트를 두고, 결과를 `apps/<앱>/dist`에 만든다.
 2. 빌드 base 경로를 `/dyon-wedding/<앱>/`으로 맞춘다.

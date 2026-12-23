@@ -37,7 +37,7 @@ src/
    - 비밀번호: 두 사람이 입력할 비밀번호 (8자 이상 권장)
 4. Authentication → 설정 → **승인된 도메인**에 `<GitHub 아이디>.github.io` 추가
 5. **Firestore Database** → 데이터베이스 만들기 → 위치 `asia-northeast3 (서울)` → 프로덕션 모드
-6. Firestore → **규칙** 탭에 `firestore.rules` 내용을 붙여넣고, `REPLACE_WITH_LOGIN_EMAIL`을 3번 이메일로 바꾼 뒤 게시
+6. Firestore → **규칙** 탭에 `firestore.rules` 내용을 붙여넣고, `REPLACE_WITH_LOGIN_EMAIL` 두 곳을 3번 이메일로 바꾼 뒤 게시 (청첩장 `apps/invitation`의 규칙도 이 파일에 함께 있음)
 7. 프로젝트 설정(⚙) → 일반 → 내 앱 → **웹 앱 추가(</>)** → 표시되는 `firebaseConfig` 값 확인
 
 ## 2. 로컬 실행

@@ -2,11 +2,86 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     // 공용 계정으로 로그인한 경우에만 플래너 문서를 읽고 쓸 수 있습니다.
-    // 아래 이메일을 실제 공용 계정 이메일로 바꿔서 콘솔 규칙에 붙여넣으세요.
+    // 이 파일의 REPLACE_WITH_LOGIN_EMAIL(두 곳)을 실제 공용 계정 이메일로 바꿔서 콘솔 규칙에 붙여넣으세요.
     match /planner/{docId} {
       allow read, write: if request.auth != null
         && request.auth.token.email == "REPLACE_WITH_LOGIN_EMAIL";
     }
+
+    // ── 청첩장(apps/invitation) ──
+    // Firebase 프로젝트 하나에 규칙도 하나라서 플래너 규칙과 한 파일에 둡니다.
+    function isCouple() {
+      return request.auth != null && request.auth.token.email == "REPLACE_WITH_LOGIN_EMAIL";
+    }
+    function shortText(v, max) {
+      return v is string && v.size() <= max;
+    }
+    // 사진 한 장 = 목록용 photos/{id}(작은 그림) + 크게 보기용 files/{id}(큰 그림)
+    function validPhoto(d) {
+      return d.keys().hasOnly(['thumb', 'w', 'h', 'by', 'at']) && d.keys().hasAll(['thumb', 'w', 'h', 'by', 'at'])
+        && d.thumb is bytes && d.thumb.size() <= 100000
+        && d.w is int && d.w > 0 && d.w <= 4096 && d.h is int && d.h > 0 && d.h <= 4096
+        && shortText(d.by, 20) && d.at == request.time;
+    }
+    function validFile(d) {
+      return d.keys().hasOnly(['full']) && d.full is bytes && d.full.size() <= 800000;
+    }
+    function randomId(id) {
+      return id.matches('^[a-z0-9]{20}$');
+    }
+
+    // 청첩장 내용: 누구나 읽고, 신랑·신부만 고친다
+    match /invitation/main {
+      allow get: if true;
+      allow write: if isCouple();
+      match /photos/{id} {
+        allow read: if true;
+        allow write: if isCouple();
+      }
+      match /files/{id} {
+        allow get: if true;
+        allow write: if isCouple();
+      }
+    }
+
+    // 참석 답장: 누구나 보내지만 신랑·신부만 읽는다.
+    // 고치기는 추측할 수 없는 문서 id를 아는 사람(보낸 휴대폰)만 할 수 있다.
+    match /replies/{id} {
+      allow read, delete: if isCouple();
+      allow create, update: if randomId(id) && validReply(request.resource.data)
+        && get(/databases/$(database)/documents/invitation/main).data.rsvpOpen == true;
+      function validReply(d) {
+        return d.keys().hasOnly(['side', 'name', 'attending', 'count', 'meal', 'message', 'at'])
+          && d.keys().hasAll(['side', 'name', 'attending', 'count', 'meal', 'message', 'at'])
+          && d.side in ['groom', 'bride'] && d.meal in ['yes', 'no', 'unsure']
+          && shortText(d.name, 30) && d.name.size() > 0 && shortText(d.message, 300)
+          && d.attending is bool && d.count is int
+          && (d.attending ? (d.count >= 1 && d.count <= 10) : d.count == 0)
+          && d.at == request.time;
+      }
+    }
+
+    // QR 사진첩: 열쇠(문서 id)를 아는 사람만 본다. 열쇠 목록은 신랑·신부만 볼 수 있다.
+    match /albums/{key} {
+      allow get: if true;
+      allow list, write: if isCouple();
+      function isOpen() {
+        return get(/databases/$(database)/documents/albums/$(key)).data.open == true;
+      }
+      match /photos/{id} {
+        allow read: if true;
+        allow create: if randomId(id) && isOpen() && validPhoto(request.resource.data)
+          && existsAfter(/databases/$(database)/documents/albums/$(key)/files/$(id));
+        allow delete: if isCouple();
+      }
+      match /files/{id} {
+        allow get: if true;
+        allow create: if randomId(id) && isOpen() && validFile(request.resource.data)
+          && existsAfter(/databases/$(database)/documents/albums/$(key)/photos/$(id));
+        allow delete: if isCouple();
+      }
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

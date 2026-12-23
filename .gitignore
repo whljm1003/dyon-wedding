@@ -11,6 +11,8 @@ _site
 *backup*.json
 *seed*.json
 *-planner-*.json
+# 청첩장에 넣을 실제 이름·날짜 (로컬 확인용)
+*.local.json
 # Firebase 에뮬레이터 로그
 *-debug.log
 .firebase/

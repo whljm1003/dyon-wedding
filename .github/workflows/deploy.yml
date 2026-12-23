@@ -43,6 +43,13 @@ jobs:
       - name: Build invitation
         if: hashFiles('apps/invitation/package.json') != ''
         run: npm run build -w apps/invitation
+        env:
+          # 플래너와 같은 Firebase 프로젝트를 쓴다
+          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
+          VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
+          VITE_LOGIN_EMAIL: ${{ secrets.VITE_LOGIN_EMAIL }}
       - name: Build qr
         if: hashFiles('apps/qr/package.json') != ''
         run: npm run build -w apps/qr
